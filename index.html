@@ -1,0 +1,2953 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>스도쿠</title>
+<style id="app-style">:root {
+  color-scheme: light;
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --fg: #1f2328;
+  --muted: #667085;
+  --line: #c9ced6;
+  --line-strong: #39404a;
+  --given: #1f2328;
+  --entered: #2457c5;
+  --related: #e8eef9;
+  --same: #c9d8f5;
+  --selected: #a9c1f0;
+  --conflict: #d92d20;
+  --conflict-bg: #fde8e7;
+  --btn: #eceef2;
+  --btn-hover: #e0e3e9;
+  --primary: #2457c5;
+  --primary-fg: #ffffff;
+  --shadow: 0 8px 28px rgba(0, 0, 0, 0.18);
+  /* 힌트 표시(스펙 5.3) */
+  --h-unit: #fff3cf;
+  --h-cell: #2457c5;
+  --h-digit: #2457c5;
+  --h-elim: #d92d20;
+  --h-answer: #1a7f37;
+  --h-gone: #98a2b3;
+  --h-wrong: #d92d20;
+  --h-block: #667085;
+
+  --gap: 8px;
+  --bar: 44px;
+  --tools: 60px;
+  --padrow: 60px;
+  /* 세로 배치의 도구 줄 + 간격 + 숫자 패드 = 힌트 창 높이(스펙 5.1) */
+  --side-h: 128px;
+  --side: clamp(200px, 28vw, 320px);
+  --vh: 100vh;
+  --board: min(100vw - 2 * var(--gap), var(--vh) - var(--bar) - var(--side-h) - 4 * var(--gap));
+}
+
+/* 모바일 주소창 높이 변화에 맞추는 dvh. 지원하지 않는 브라우저는 vh를 쓴다. */
+@supports (height: 100dvh) {
+  :root { --vh: 100dvh; }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #15171b;
+  --surface: #1e2127;
+  --fg: #e6e8eb;
+  --muted: #9aa3af;
+  --line: #3a3f48;
+  --line-strong: #a3abb7;
+  --given: #e6e8eb;
+  --entered: #7fa6ff;
+  --related: #232a36;
+  --same: #2c3c5c;
+  --selected: #34507f;
+  --conflict: #ff6b5e;
+  --conflict-bg: #4a2220;
+  --btn: #2a2e35;
+  --btn-hover: #343942;
+  --primary: #5b8cff;
+  --primary-fg: #0d1117;
+  --shadow: 0 8px 28px rgba(0, 0, 0, 0.6);
+  --h-unit: #3b3320;
+  --h-cell: #7fa6ff;
+  --h-digit: #7fa6ff;
+  --h-elim: #ff6b5e;
+  --h-answer: #4ac26b;
+  --h-gone: #6b7280;
+  --h-wrong: #ff6b5e;
+  --h-block: #9aa3af;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #15171b;
+    --surface: #1e2127;
+    --fg: #e6e8eb;
+    --muted: #9aa3af;
+    --line: #3a3f48;
+    --line-strong: #a3abb7;
+    --given: #e6e8eb;
+    --entered: #7fa6ff;
+    --related: #232a36;
+    --same: #2c3c5c;
+    --selected: #34507f;
+    --conflict: #ff6b5e;
+    --conflict-bg: #4a2220;
+    --btn: #2a2e35;
+    --btn-hover: #343942;
+    --primary: #5b8cff;
+    --primary-fg: #0d1117;
+    --shadow: 0 8px 28px rgba(0, 0, 0, 0.6);
+    --h-unit: #3b3320;
+    --h-cell: #7fa6ff;
+    --h-digit: #7fa6ff;
+    --h-elim: #ff6b5e;
+    --h-answer: #4ac26b;
+    --h-gone: #6b7280;
+    --h-wrong: #ff6b5e;
+    --h-block: #9aa3af;
+  }
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: system-ui, -apple-system, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+  -webkit-text-size-adjust: 100%;
+  overscroll-behavior: none;
+}
+
+@media (min-width: 320px) and (min-height: 568px) {
+  html, body { overflow: hidden; }
+}
+
+button, select {
+  font: inherit;
+  color: inherit;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.app {
+  height: var(--vh);
+  min-width: 320px;
+  padding: var(--gap);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--gap);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* 상단바 */
+.bar {
+  flex: none;
+  height: var(--bar);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: var(--board);
+  max-width: 100%;
+  margin: 0 auto;
+}
+.title { display: none; flex: none; white-space: nowrap; margin: 0 8px 0 0; font-size: 20px; font-weight: 700; }
+/* 선택 상자 화살표는 테마 색을 따르도록 그라디언트 두 장으로 그린다(스펙 3.3) */
+.difficulty {
+  height: 36px;
+  padding: 0 20px 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  -webkit-appearance: none;
+  appearance: none;
+  background-color: var(--surface);
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: right 11px center, right 6px center;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+}
+.timer { flex: none; white-space: nowrap; text-align: center; font-variant-numeric: tabular-nums; font-size: 17px; }
+.spacer { flex: 1; }
+
+.btn {
+  border: 0;
+  border-radius: 10px;
+  background: var(--btn);
+  cursor: pointer;
+}
+.btn:hover:not(:disabled) { background: var(--btn-hover); }
+.btn:disabled { opacity: 0.4; cursor: default; }
+.btn:focus-visible, .cell:focus-visible, .difficulty:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.btn.primary { background: var(--primary); color: var(--primary-fg); }
+.btn.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--primary) 88%, var(--fg)); }
+.ico { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.ico[data-icon="play"] { fill: currentColor; }
+.bar .btn { flex: none; width: 38px; height: 38px; display: inline-flex; align-items: center; justify-content: center; }
+
+/* 좁은 화면: 상단바 요소를 줄인다("매우 어려움"이 들어가게, 스펙 3.3) */
+@media (max-width: 379px) {
+  .bar { gap: 3px; }
+  .bar .btn { width: 32px; height: 32px; }
+  .bar .ico { width: 20px; height: 20px; }
+  .difficulty { padding: 0 18px 0 4px; height: 34px; font-size: 13px; background-position: right 10px center, right 5px center; }
+  .timer { font-size: 15px; }
+}
+
+/* 본문 */
+.main {
+  flex: 0 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--gap);
+}
+.board-wrap {
+  position: relative;
+  flex: none;
+  width: var(--board);
+  height: var(--board);
+}
+.board {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  grid-template-columns: repeat(9, 1fr);
+  grid-template-rows: repeat(9, 1fr);
+  border: 2px solid var(--line-strong);
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--surface);
+}
+.cell {
+  position: relative;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--entered);
+  font-size: calc(var(--board) / 9 * 0.56);
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  min-width: 0;
+  min-height: 0;
+}
+.cell:nth-child(9n) { border-right: 0; }
+.cell:nth-child(n + 73) { border-bottom: 0; }
+.cell.bx-r { border-right: 2px solid var(--line-strong); }
+.cell.bx-b { border-bottom: 2px solid var(--line-strong); }
+.cell.given { color: var(--given); font-weight: 600; }
+.cell.related { background: var(--related); }
+.cell.same { background: var(--same); }
+.cell.selected { background: var(--selected); }
+.cell.conflict { color: var(--conflict); }
+.cell.conflict:not(.selected) { background: var(--conflict-bg); }
+.cell .v:empty { display: none; }
+.cell .n {
+  position: absolute;
+  inset: 2px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  font-size: calc(var(--board) / 9 * 0.26);
+  color: var(--muted);
+  pointer-events: none;
+}
+.cell .n span { display: flex; align-items: center; justify-content: center; visibility: hidden; }
+.cell .n span.on { visibility: visible; }
+.cell .n span.same { color: var(--primary); font-weight: 700; }
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  background: var(--surface);
+  border: 2px solid var(--line-strong);
+  border-radius: 6px;
+  font-size: 18px;
+}
+.overlay[hidden] { display: none; }
+.overlay .msg { margin: 0; }
+.overlay .btn { padding: 10px 22px; font-size: 17px; }
+.overlay[data-mode="generating"] { background: color-mix(in srgb, var(--surface) 85%, transparent); }
+
+/* 도구와 숫자 패드 */
+.side {
+  flex: none;
+  width: var(--board);
+  height: var(--side-h);
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+.tools {
+  height: var(--tools);
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+.tool {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 2px;
+}
+.tool .ico { width: 20px; height: 20px; }
+.tool .lbl { font-size: 11px; color: var(--muted); white-space: nowrap; }
+.tool.on { background: var(--primary); color: var(--primary-fg); }
+.tool.on .lbl { color: var(--primary-fg); }
+.tool { position: relative; }
+.tool .badge {
+  position: absolute;
+  top: 3px;
+  right: 5px;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--primary);
+  line-height: 1;
+}
+
+.pad {
+  height: var(--padrow);
+  display: grid;
+  grid-template-columns: repeat(9, 1fr);
+  gap: 4px;
+}
+.num {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  font-weight: 600;
+  color: var(--entered);
+  min-width: 0;
+  padding: 0;
+}
+.num .left { font-size: 10px; font-weight: 400; color: var(--muted); line-height: 1; }
+.num.done { opacity: 0.35; }
+.pad.memo .num { color: var(--muted); }
+
+/* 힌트 창: 열려 있는 동안 도구 줄·숫자 패드 자리를 대신한다(스펙 5.1) */
+.hint { display: none; }
+.side.hint-open > .tools, .side.hint-open > .pad { display: none; }
+.side.hint-open > .hint {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  height: 100%;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  overflow: hidden;
+}
+.hint-title { flex: none; display: flex; align-items: baseline; gap: 4px; font-size: 14px; line-height: 20px; white-space: nowrap; }
+.hint-label { flex: none; color: var(--muted); }
+.hint-name { flex: 0 1 auto; min-width: 0; font-weight: 600; }
+.hint-pages { flex: none; margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+.hint-text { flex: 1; min-height: 0; margin: 0; font-size: 14px; line-height: 1.35; overflow: hidden; word-break: keep-all; overflow-wrap: anywhere; }
+.hint-actions { flex: none; display: flex; gap: 6px; }
+.hint-actions .btn { height: 30px; padding: 0 12px; font-size: 14px; }
+
+/* 판 위 힌트 표시(스펙 5.3) */
+.cell.h-unit { background: var(--h-unit); }
+.cell.h-cell { box-shadow: inset 0 0 0 2px var(--h-cell); }
+.cell.h-block { outline: 2px dashed var(--h-block); outline-offset: -4px; }
+.cell.h-wrong { box-shadow: inset 0 0 0 3px var(--h-wrong); }
+.cell.h-answer .v { color: var(--h-answer); }
+.cell .n span.h-cand { visibility: visible; }
+.cell .n span.h-digit { visibility: visible; color: var(--h-digit); font-weight: 700; }
+.cell .n span.h-elim { visibility: visible; color: var(--h-elim); font-weight: 700; text-decoration: line-through; }
+.cell .n span.h-gone { visibility: visible; color: var(--h-gone); text-decoration: line-through; }
+
+/* 가로 화면: 게임판 오른쪽에 도구와 숫자 패드 */
+@media (min-aspect-ratio: 11/10) {
+  :root {
+    --board: min(var(--vh) - var(--bar) - 3 * var(--gap), 100vw - var(--side) - 3 * var(--gap));
+  }
+  .bar { width: calc(var(--board) + var(--side) + var(--gap)); }
+  .title { display: block; }
+  .main { flex-direction: row; justify-content: center; align-items: flex-start; }
+  .side { width: var(--side); height: var(--board); }
+  .tools { height: auto; grid-template-columns: repeat(3, 1fr); grid-auto-rows: minmax(52px, 1fr); flex: 0 0 auto; }
+  .hint-title { white-space: normal; flex-wrap: wrap; }
+  .hint-name { white-space: normal; min-width: 0; }
+  .pad { flex: 1; height: auto; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); gap: 6px; }
+  .num { font-size: clamp(22px, calc(var(--side) / 7), 40px); }
+  .num .left { font-size: 12px; }
+}
+
+/* 모달과 토스트 */
+.modal-back {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.4);
+  padding: 16px;
+  z-index: 10;
+}
+.modal-back[hidden] { display: none; }
+.modal {
+  width: min(360px, 100%);
+  background: var(--surface);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+  padding: 20px;
+}
+.modal-msg p { margin: 0 0 8px; font-size: 16px; }
+.modal-msg p:first-child { font-size: 18px; font-weight: 600; }
+.modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.modal-actions .btn { padding: 10px 18px; font-size: 16px; }
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  max-width: calc(100vw - 32px);
+  padding: 10px 16px;
+  border-radius: 10px;
+  background: var(--fg);
+  color: var(--bg);
+  font-size: 14px;
+  box-shadow: var(--shadow);
+  z-index: 20;
+}
+.toast[hidden] { display: none; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script id="app-script">(function () {
+  'use strict';
+  var Sudoku = (globalThis.Sudoku = globalThis.Sudoku || {});
+
+  // manifest 첫 파일. 저장된 테마를 가장 먼저 적용해 깜빡임을 줄인다.
+  // storage.js보다 먼저 로드되므로 localStorage를 직접, 예외를 삼키며 읽는다.
+  var KEY = 'sudoku:v1:settings';
+
+  function saved() {
+    try {
+      var s = JSON.parse(localStorage.getItem(KEY));
+      return s && (s.theme === 'light' || s.theme === 'dark') ? s.theme : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function apply(theme) {
+    if (typeof document === 'undefined') return;
+    if (theme) document.documentElement.setAttribute('data-theme', theme);
+    else document.documentElement.removeAttribute('data-theme');
+  }
+
+  function systemDark() {
+    return typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches;
+  }
+
+  // 지금 화면에 보이는 테마
+  function current() {
+    var attr = typeof document !== 'undefined' && document.documentElement.getAttribute('data-theme');
+    if (attr === 'light' || attr === 'dark') return attr;
+    return systemDark() ? 'dark' : 'light';
+  }
+
+  apply(saved());
+
+  var theme = { apply: apply, current: current, saved: saved };
+  Sudoku.theme = theme;
+  if (typeof module !== 'undefined') module.exports = theme;
+})();
+;
+(function () {
+  'use strict';
+  var Sudoku = (globalThis.Sudoku = globalThis.Sudoku || {});
+
+  // 시드를 고정할 수 있는 32비트 난수 생성기. [0, 1) 실수를 반환한다.
+  function mulberry32(seed) {
+    var a = seed >>> 0;
+    return function () {
+      a = (a + 0x6d2b79f5) >>> 0;
+      var t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  // Fisher-Yates. 배열을 제자리에서 섞고 그대로 반환한다.
+  function shuffle(arr, rand) {
+    for (var i = arr.length - 1; i > 0; i--) {
+      var j = Math.floor(rand() * (i + 1));
+      var t = arr[i];
+      arr[i] = arr[j];
+      arr[j] = t;
+    }
+    return arr;
+  }
+
+  function randomSeed() {
+    return Math.floor(Math.random() * 4294967296) >>> 0;
+  }
+
+  var rng = { mulberry32: mulberry32, shuffle: shuffle, randomSeed: randomSeed };
+  Sudoku.rng = rng;
+  if (typeof module !== 'undefined') module.exports = rng;
+})();
+;
+(function () {
+  'use strict';
+  var Sudoku = (globalThis.Sudoku = globalThis.Sudoku || {});
+
+  function row(i) { return Math.floor(i / 9); }
+  function col(i) { return i % 9; }
+  function box(i) { return Math.floor(row(i) / 3) * 3 + Math.floor(col(i) / 3); }
+
+  // 0–8 행, 9–17 열, 18–26 박스
+  var UNITS = [];
+  var u, k;
+  for (u = 0; u < 9; u++) {
+    var r = [], c = [], b = [];
+    for (k = 0; k < 9; k++) {
+      r.push(u * 9 + k);
+      c.push(k * 9 + u);
+      b.push((Math.floor(u / 3) * 3 + Math.floor(k / 3)) * 9 + (u % 3) * 3 + (k % 3));
+    }
+    UNITS[u] = r;
+    UNITS[9 + u] = c;
+    UNITS[18 + u] = b;
+  }
+
+  var CELL_UNITS = [];
+  var PEERS = [];
+  for (var i = 0; i < 81; i++) {
+    CELL_UNITS[i] = [row(i), 9 + col(i), 18 + box(i)];
+    var set = {};
+    var peers = [];
+    for (var n = 0; n < 3; n++) {
+      var cells = UNITS[CELL_UNITS[i][n]];
+      for (k = 0; k < 9; k++) {
+        var p = cells[k];
+        if (p !== i && !set[p]) {
+          set[p] = true;
+          peers.push(p);
+        }
+      }
+    }
+    PEERS[i] = peers;
+  }
+
+  function parse(str) {
+    var out = [];
+    for (var j = 0; j < 81; j++) {
+      var ch = str.charAt(j);
+      out.push(ch >= '1' && ch <= '9' ? ch.charCodeAt(0) - 48 : 0);
+    }
+    return out;
+  }
+
+  function format(values) {
+    var s = '';
+    for (var j = 0; j < 81; j++) s += values[j] ? String(values[j]) : '.';
+    return s;
+  }
+
+  var grid = {
+    UNITS: UNITS, CELL_UNITS: CELL_UNITS, PEERS: PEERS,
+    row: row, col: col, box: box, parse: parse, format: format,
+  };
+  Sudoku.grid = grid;
+  if (typeof module !== 'undefined') module.exports = grid;
+})();
+;
+(function () {
+  'use strict';
+  var Sudoku = (globalThis.Sudoku = globalThis.Sudoku || {});
+  var grid = Sudoku.grid;
+
+  // 비트마스크 백트래킹. 후보가 가장 적은 칸부터 채운다.
+  // order(mask) → 시도할 숫자 배열. onSolution(values) → true면 탐색 중단.
+  function search(values, order, onSolution) {
+    var v = values.slice();
+    var rowUsed = new Array(9).fill(0);
+    var colUsed = new Array(9).fill(0);
+    var boxUsed = new Array(9).fill(0);
+    for (var i = 0; i < 81; i++) {
+      var d = v[i];
+      if (!d) continue;
+      var bit = 1 << (d - 1);
+      var r = grid.row(i), c = grid.col(i), b = grid.box(i);
+      if ((rowUsed[r] | colUsed[c] | boxUsed[b]) & bit) return; // 모순 판
+      rowUsed[r] |= bit;
+      colUsed[c] |= bit;
+      boxUsed[b] |= bit;
+    }
+    var stop = false;
+
+    function step() {
+      var best = -1, bestMask = 0, bestCount = 10;
+      for (var i = 0; i < 81; i++) {
+        if (v[i]) continue;
+        var mask = 0x1ff & ~(rowUsed[grid.row(i)] | colUsed[grid.col(i)] | boxUsed[grid.box(i)]);
+        var count = popcount(mask);
+        if (count < bestCount) {
+          best = i;
+          bestMask = mask;
+          bestCount = count;
+          if (count <= 1) break;
+        }
+      }
+      if (best < 0) {
+        if (onSolution(v)) stop = true;
+        return;
+      }
+      if (bestCount === 0) return;
+      var r = grid.row(best), c = grid.col(best), b = grid.box(best);
+      var digits = order(bestMask);
+      for (var k = 0; k < digits.length && !stop; k++) {
+        var d = digits[k];
+        var bit = 1 << (d - 1);
+        v[best] = d;
+        rowUsed[r] |= bit;
+        colUsed[c] |= bit;
+        boxUsed[b] |= bit;
+        step();
+        rowUsed[r] &= ~bit;
+        colUsed[c] &= ~bit;
+        boxUsed[b] &= ~bit;
+        v[best] = 0;
+      }
+    }
+    step();
+  }
+
+  function popcount(m) {
+    var n = 0;
+    while (m) {
+      m &= m - 1;
+      n++;
+    }
+    return n;
+  }
+
+  function digitsOf(mask) {
+    var out = [];
+    for (var d = 1; d <= 9; d++) if (mask & (1 << (d - 1))) out.push(d);
+    return out;
+  }
+
+  function countSolutions(values, limit) {
+    if (limit === undefined) limit = 2;
+    var n = 0;
+    search(values, digitsOf, function () {
+      n++;
+      return n >= limit;
+    });
+    return n;
+  }
+
+  function solve(values) {
+    var found = null;
+    search(values, digitsOf, function (v) {
+      found = v.slice();
+      return true;
+    });
+    return found;
+  }
+
+  function randomFull(rand) {
+    var found = null;
+    search(new Array(81).fill(0), function (mask) {
+      return Sudoku.rng.shuffle(digitsOf(mask), rand);
+    }, function (v) {
+      found = v.slice();
+      return true;
+    });
+    return found;
+  }
+
+  var solver = { countSolutions: countSolutions, solve: solve, randomFull: randomFull, popcount: popcount, digitsOf: digitsOf };
+  Sudoku.solver = solver;
+  if (typeof module !== 'undefined') module.exports = solver;
+})();
+;
+(function () {
+  'use strict';
+  var Sudoku = (globalThis.Sudoku = globalThis.Sudoku || {});
+  var grid = Sudoku.grid;
+  var popcount = Sudoku.solver.popcount;
+  var digitsOf = Sudoku.solver.digitsOf;
+
+  // 기법 함수는 모두 fn(values, cands) → Step | null.
+  // Step = { tech, place: { cell, digit } } 또는 { tech, elim: [[cell, digit], ...] }.
+  // 힌트 시각화용 근거: units(관련 단위 번호), cells(패턴을 이루는 칸), digits(근거 숫자).
+  // 제거 기법은 실제로 지워지는 후보가 있을 때만 Step을 반환한다.
+  // Subset·Fish는 퇴화 패턴(후보·위치가 n개보다 적은 칸·줄)도 받아들인다.
+
+  function bit(d) { return 1 << (d - 1); }
+
+  function computeCandidates(values) {
+    var cands = new Uint16Array(81);
+    for (var i = 0; i < 81; i++) {
+      if (values[i]) continue;
+      var used = 0;
+      var peers = grid.PEERS[i];
+      for (var k = 0; k < peers.length; k++) {
+        var v = values[peers[k]];
+        if (v) used |= bit(v);
+      }
+      cands[i] = 0x1ff & ~used;
+    }
+    return cands;
+  }
+
+  // k개 조합을 차례로 콜백에 넘긴다. 콜백이 값을 반환하면 거기서 멈추고 그 값을 반환한다.
+  function combinations(items, k, fn) {
+    var pick = [];
+    function rec(start) {
+      if (pick.length === k) return fn(pick);
+      for (var i = start; i < items.length; i++) {
+        pick.push(items[i]);
+        var r = rec(i + 1);
+        pick.pop();
+        if (r) return r;
+      }
+      return null;
+    }
+    return rec(0);
+  }
+
+  function positions(cands, cells, d) {
+    var out = [];
+    for (var i = 0; i < cells.length; i++) if (cands[cells[i]] & bit(d)) out.push(cells[i]);
+    return out;
+  }
+
+  function step(tech, elim, units, cells, digits) {
+    return elim.length ? { tech: tech, elim: elim, units: units, cells: cells, digits: digits } : null;
+  }
+
+  function nakedSingle(values, cands) {
+    for (var i = 0; i < 81; i++) {
+      if (!values[i] && popcount(cands[i]) === 1) {
+        var d = digitsOf(cands[i])[0];
+        return { tech: 'nakedSingle', place: { cell: i, digit: d }, units: grid.CELL_UNITS[i].slice(), cells: [i], digits: [d] };
+      }
+    }
+    return null;
+  }
+
+  // 단위 from..to-1에서 숫자가 들어갈 칸이 하나뿐인 곳을 찾는다(단위 순 → 숫자 1–9 순).
+  function hiddenIn(tech, from, to) {
+    return function (values, cands) {
+      for (var u = from; u < to; u++) {
+        var cells = grid.UNITS[u];
+        for (var d = 1; d <= 9; d++) {
+          var pos = positions(cands, cells, d);
+          if (pos.length === 1 && !values[pos[0]]) {
+            return { tech: tech, place: { cell: pos[0], digit: d }, units: [u], cells: [pos[0]], digits: [d] };
+          }
+        }
+      }
+      return null;
+    };
+  }
+  var boxHiddenSingle = hiddenIn('boxHiddenSingle', 18, 27);
+  var hiddenSingle = hiddenIn('hiddenSingle', 0, 18);
+
+  // 박스 안에서 숫자가 한 줄에만 있으면 그 줄의 박스 밖에서 지운다.
+  function pointing(values, cands) {
+    for (var b = 0; b < 9; b++) {
+      var box = grid.UNITS[18 + b];
+      for (var d = 1; d <= 9; d++) {
+        var pos = positions(cands, box, d);
+        if (pos.length < 2) continue;
+        var lines = [9 + grid.col(pos[0]), grid.row(pos[0])];
+        for (var li = 0; li < 2; li++) {
+          var line = lines[li];
+          var same = pos.every(function (c) {
+            return line < 9 ? grid.row(c) === line : grid.col(c) === line - 9;
+          });
+          if (!same) continue;
+          var elim = [];
+          var cells = grid.UNITS[line];
+          for (var k = 0; k < 9; k++) {
+            var c = cells[k];
+            if (grid.box(c) !== b && (cands[c] & bit(d))) elim.push([c, d]);
+          }
+          var s = step('pointing', elim, [18 + b, line], pos, [d]);
+          if (s) return s;
+        }
+      }
+    }
+    return null;
+  }
+
+  // 줄 안에서 숫자가 한 박스에만 있으면 그 박스의 줄 밖에서 지운다.
+  function claiming(values, cands) {
+    for (var u = 0; u < 18; u++) {
+      var line = grid.UNITS[u];
+      for (var d = 1; d <= 9; d++) {
+        var pos = positions(cands, line, d);
+        if (pos.length < 2) continue;
+        var b = grid.box(pos[0]);
+        if (!pos.every(function (c) { return grid.box(c) === b; })) continue;
+        var elim = [];
+        var box = grid.UNITS[18 + b];
+        for (var k = 0; k < 9; k++) {
+          var c = box[k];
+          if (line.indexOf(c) < 0 && (cands[c] & bit(d))) elim.push([c, d]);
+        }
+        var s = step('claiming', elim, [u, 18 + b], pos, [d]);
+        if (s) return s;
+      }
+    }
+    return null;
+  }
+
+  // n칸의 후보 합집합이 n개면 같은 단위의 나머지 칸에서 그 숫자들을 지운다.
+  function nakedSubset(n, tech) {
+    return function (values, cands) {
+      for (var u = 0; u < 27; u++) {
+        var cells = grid.UNITS[u];
+        var pool = cells.filter(function (c) {
+          var p = popcount(cands[c]);
+          return !values[c] && p >= 2 && p <= n;
+        });
+        if (pool.length < n) continue;
+        var found = combinations(pool, n, function (pick) {
+          var union = 0;
+          for (var i = 0; i < pick.length; i++) union |= cands[pick[i]];
+          if (popcount(union) !== n) return null;
+          var elim = [];
+          for (var k = 0; k < 9; k++) {
+            var c = cells[k];
+            if (pick.indexOf(c) >= 0) continue;
+            var hit = cands[c] & union;
+            if (hit) digitsOf(hit).forEach(function (d) { elim.push([c, d]); });
+          }
+          return step(tech, elim, [u], pick.slice(), digitsOf(union));
+        });
+        if (found) return found;
+      }
+      return null;
+    };
+  }
+
+  // n개 숫자가 정확히 n칸 안에만 있으면 그 칸들에서 다른 숫자를 지운다.
+  // 위치는 단위 안 순번(0–8)의 비트마스크로 다룬다.
+  function hiddenSubset(n, tech) {
+    return function (values, cands) {
+      var posMask = new Array(10);
+      for (var u = 0; u < 27; u++) {
+        var cells = grid.UNITS[u];
+        var pool = [];
+        for (var d = 1; d <= 9; d++) {
+          var m = 0, b = bit(d);
+          for (var k = 0; k < 9; k++) if (cands[cells[k]] & b) m |= 1 << k;
+          posMask[d] = m;
+          var cnt = popcount(m);
+          if (cnt >= 1 && cnt <= n) pool.push(d);
+        }
+        if (pool.length < n) continue;
+        var found = combinations(pool, n, function (pick) {
+          var union = 0, keep = 0;
+          for (var i = 0; i < pick.length; i++) {
+            union |= posMask[pick[i]];
+            keep |= bit(pick[i]);
+          }
+          if (popcount(union) !== n) return null;
+          var elim = [];
+          var where = [];
+          for (var k = 0; k < 9; k++) {
+            if (!(union & (1 << k))) continue;
+            var c = cells[k];
+            where.push(c);
+            var extra = cands[c] & ~keep;
+            if (extra) digitsOf(extra).forEach(function (d) { elim.push([c, d]); });
+          }
+          return step(tech, elim, [u], where, pick.slice());
+        });
+        if (found) return found;
+      }
+      return null;
+    };
+  }
+
+  // n개 줄에서 숫자 d가 합쳐서 n개 교차 줄 안에만 있으면, 그 교차 줄의 나머지에서 d를 지운다.
+  function fish(n, tech) {
+    return function (values, cands) {
+      for (var orient = 0; orient < 2; orient++) {
+        var base = orient === 0 ? 0 : 9;   // 기준 줄: 행 또는 열
+        var cross = orient === 0 ? 9 : 0;  // 교차 줄: 열 또는 행
+        for (var d = 1; d <= 9; d++) {
+          var lines = [];
+          var idx = {};
+          for (var l = 0; l < 9; l++) {
+            var pos = positions(cands, grid.UNITS[base + l], d);
+            if (pos.length >= 1 && pos.length <= n) {
+              lines.push(l);
+              idx[l] = pos.map(function (c) { return orient === 0 ? grid.col(c) : grid.row(c); });
+            }
+          }
+          if (lines.length < n) continue;
+          var found = combinations(lines, n, function (pick) {
+            var crossSet = [];
+            pick.forEach(function (l) {
+              idx[l].forEach(function (x) { if (crossSet.indexOf(x) < 0) crossSet.push(x); });
+            });
+            if (crossSet.length !== n) return null;
+            var elim = [];
+            crossSet.forEach(function (x) {
+              grid.UNITS[cross + x].forEach(function (c) {
+                var baseLine = orient === 0 ? grid.row(c) : grid.col(c);
+                if (pick.indexOf(baseLine) < 0 && (cands[c] & bit(d))) elim.push([c, d]);
+              });
+            });
+            var units = pick.map(function (l) { return base + l; })
+              .concat(crossSet.map(function (x) { return cross + x; }));
+            var where = [];
+            pick.forEach(function (l) { where = where.concat(positions(cands, grid.UNITS[base + l], d)); });
+            return step(tech, elim, units, where, [d]);
+          });
+          if (found) return found;
+        }
+      }
+      return null;
+    };
+  }
+
+  function isPeer(a, b) { return grid.PEERS[a].indexOf(b) >= 0; }
+
+  // 피벗 {a,b}, 날개 {a,c}·{b,c}(피벗의 이웃) → 두 날개의 공통 이웃에서 c를 지운다.
+  function xyWing(values, cands) {
+    for (var p = 0; p < 81; p++) {
+      if (values[p] || popcount(cands[p]) !== 2) continue;
+      var wings = grid.PEERS[p].filter(function (c) {
+        return !values[c] && popcount(cands[c]) === 2 && popcount(cands[c] & cands[p]) === 1;
+      });
+      for (var i = 0; i < wings.length; i++) {
+        for (var j = i + 1; j < wings.length; j++) {
+          var w1 = wings[i], w2 = wings[j];
+          var z = cands[w1] & cands[w2] & ~cands[p];
+          if (popcount(z) !== 1) continue;
+          if ((cands[w1] | cands[w2]) !== (cands[p] | z)) continue;
+          var d = digitsOf(z)[0];
+          var elim = [];
+          for (var c = 0; c < 81; c++) {
+            if (c === p || c === w1 || c === w2) continue;
+            if ((cands[c] & z) && isPeer(c, w1) && isPeer(c, w2)) elim.push([c, d]);
+          }
+          var s = step('xyWing', elim, [], [p, w1, w2], digitsOf(cands[p] | z));
+          if (s) return s;
+        }
+      }
+    }
+    return null;
+  }
+
+  // 피벗 {a,b,c}, 날개 {a,c}·{b,c}(피벗의 이웃) → 세 칸 모두의 공통 이웃에서 c를 지운다.
+  function xyzWing(values, cands) {
+    for (var p = 0; p < 81; p++) {
+      if (values[p] || popcount(cands[p]) !== 3) continue;
+      var wings = grid.PEERS[p].filter(function (c) {
+        return !values[c] && popcount(cands[c]) === 2 && (cands[c] & ~cands[p]) === 0;
+      });
+      for (var i = 0; i < wings.length; i++) {
+        for (var j = i + 1; j < wings.length; j++) {
+          var w1 = wings[i], w2 = wings[j];
+          var z = cands[w1] & cands[w2];
+          if (popcount(z) !== 1 || (cands[w1] | cands[w2]) !== cands[p]) continue;
+          var d = digitsOf(z)[0];
+          var elim = [];
+          for (var c = 0; c < 81; c++) {
+            if (c === p || c === w1 || c === w2) continue;
+            if ((cands[c] & z) && isPeer(c, p) && isPeer(c, w1) && isPeer(c, w2)) elim.push([c, d]);
+          }
+          var s = step('xyzWing', elim, [], [p, w1, w2], digitsOf(cands[p]));
+          if (s) return s;
+        }
+      }
+    }
+    return null;
+  }
+
+  // 확정 기법(힌트가 쉬운 것부터 찾는 순서)과 제거 기법. 단계는 스펙 3.1.
+  var SINGLES = [
+    { name: 'boxHiddenSingle', level: 1, fn: boxHiddenSingle },
+    { name: 'hiddenSingle', level: 2, fn: hiddenSingle },
+    { name: 'nakedSingle', level: 2, fn: nakedSingle },
+  ];
+  var ELIMS = [
+    { name: 'pointing', level: 3, fn: pointing },
+    { name: 'claiming', level: 3, fn: claiming },
+    { name: 'nakedPair', level: 4, fn: nakedSubset(2, 'nakedPair') },
+    { name: 'hiddenPair', level: 4, fn: hiddenSubset(2, 'hiddenPair') },
+    { name: 'nakedTriple', level: 5, fn: nakedSubset(3, 'nakedTriple') },
+    { name: 'hiddenTriple', level: 5, fn: hiddenSubset(3, 'hiddenTriple') },
+    { name: 'xWing', level: 6, fn: fish(2, 'xWing') },
+    { name: 'swordfish', level: 7, fn: fish(3, 'swordfish') },
+    { name: 'xyWing', level: 7, fn: xyWing },
+    { name: 'xyzWing', level: 7, fn: xyzWing },
+  ];
+  var LIST = SINGLES.concat(ELIMS);
+  var byName = {};
+  var levelOf = {};
+  LIST.forEach(function (t) { byName[t.name] = t.fn; levelOf[t.name] = t.level; });
+
+  var techniques = { computeCandidates: computeCandidates, SINGLES: SINGLES, ELIMS: ELIMS, LIST: LIST, byName: byName, levelOf: levelOf };
+  Sudoku.techniques = techniques;
+  if (typeof module !== 'undefined') module.exports = techniques;
+})();
+;
+(function () {
+  'use strict';
+  var Sudoku = (globalThis.Sudoku = globalThis.Sudoku || {});
+  var grid = Sudoku.grid;
+  var T = Sudoku.techniques;
+
+  function hasConflict(values) {
+    for (var u = 0; u < 27; u++) {
+      var seen = 0;
+      var cells = grid.UNITS[u];
+      for (var k = 0; k < 9; k++) {
+        var d = values[cells[k]];
+        if (!d) continue;
+        var b = 1 << (d - 1);
+        if (seen & b) return true;
+        seen |= b;
+      }
+    }
+    return false;
+  }
+
+  // naked/hidden single을 더 이상 없을 때까지 모두 적용한다.
+  // 모순(후보 없는 빈칸, 들어갈 칸이 없는 숫자)이면 -1, 아니면 남은 빈칸 수를 반환한다.
+  function propagateSingles(values, cands, empty) {
+    var changed = true;
+    while (changed && empty > 0) {
+      changed = false;
+      for (var i = 0; i < 81; i++) {
+        if (values[i]) continue;
+        var m = cands[i];
+        if (!m) return -1;
+        if ((m & (m - 1)) === 0) {
+          place(values, cands, i, 31 - Math.clz32(m) + 1);
+          empty--;
+          changed = true;
+        }
+      }
+      for (var u = 0; u < 27; u++) {
+        var cells = grid.UNITS[u];
+        var placed = 0, once = 0, twice = 0;
+        for (var k = 0; k < 9; k++) {
+          var c = cells[k];
+          if (values[c]) {
+            placed |= 1 << (values[c] - 1);
+          } else {
+            twice |= once & cands[c];
+            once |= cands[c];
+          }
+        }
+        if ((placed | once) !== 0x1ff) return -1;
+        var single = once & ~twice & ~placed;
+        while (single) {
+          var b = single & -single;
+          single &= ~b;
+          for (k = 0; k < 9; k++) {
+            c = cells[k];
+            if (!values[c] && (cands[c] & b)) {
+              place(values, cands, c, 31 - Math.clz32(b) + 1);
+              empty--;
+              changed = true;
+              break;
+            }
+          }
+        }
+      }
+    }
+    return empty;
+  }
+
+  function place(values, cands, c, d) {
+    var bit = 1 << (d - 1);
+    values[c] = d;
+    cands[c] = 0;
+    var peers = grid.PEERS[c];
+    for (var k = 0; k < peers.length; k++) cands[peers[k]] &= ~bit;
+  }
+
+  // 박스 안 Hidden Single만으로 끝까지 풀리는지 본다(1단계 판정).
+  function boxOnlySolves(givens) {
+    var values = givens.slice();
+    var cands = T.computeCandidates(values);
+    var empty = 0;
+    for (var i = 0; i < 81; i++) if (!values[i]) empty++;
+    var changed = true;
+    while (changed && empty > 0) {
+      changed = false;
+      for (var u = 18; u < 27; u++) {
+        var cells = grid.UNITS[u];
+        var placed = 0, once = 0, twice = 0;
+        for (var k = 0; k < 9; k++) {
+          var c = cells[k];
+          if (values[c]) placed |= 1 << (values[c] - 1);
+          else {
+            twice |= once & cands[c];
+            once |= cands[c];
+          }
+        }
+        var single = once & ~twice & ~placed;
+        while (single) {
+          var b = single & -single;
+          single &= ~b;
+          for (k = 0; k < 9; k++) {
+            c = cells[k];
+            if (!values[c] && (cands[c] & b)) {
+              place(values, cands, c, 31 - Math.clz32(b) + 1);
+              empty--;
+              changed = true;
+              break;
+            }
+          }
+        }
+      }
+    }
+    return empty === 0;
+  }
+
+  // 스펙 3.1: singles 일괄 적용 + 제거 기법을 순서대로. 제거 기법을 하나도 쓰지 않고 풀렸을 때만
+  // 박스 안 Hidden Single 검사로 1·2단계를 가른다. 끝까지 풀리지 않으면 level 0.
+  // 기법은 모두 "있을 수 없는 후보"만 지우므로 끝까지 풀렸다면 해는 하나뿐이다.
+  // maxLevel을 주면 그 단계를 넘는 기법은 시도하지 않는다(생성 중 속도용).
+  function grade(givens, maxLevel) {
+    var limit = maxLevel || 7;
+    var fail = { level: 0, solution: null, used: [] };
+    if (hasConflict(givens)) return fail;
+    if (limit === 1) {
+      if (!boxOnlySolves(givens)) return fail;
+      return { level: 1, solution: solveSingles(givens), used: [] };
+    }
+    var values = givens.slice();
+    var cands = T.computeCandidates(values);
+    var level = 2;
+    var used = [];
+    var empty = 0;
+    for (var i = 0; i < 81; i++) if (!values[i]) empty++;
+
+    for (;;) {
+      empty = propagateSingles(values, cands, empty);
+      if (empty < 0) return fail;
+      if (empty === 0) break;
+      var applied = null;
+      for (var t = 0; t < T.ELIMS.length && T.ELIMS[t].level <= limit; t++) {
+        var s = T.ELIMS[t].fn(values, cands);
+        if (s) {
+          applied = s;
+          if (T.ELIMS[t].level > level) level = T.ELIMS[t].level;
+          if (used.indexOf(s.tech) < 0) used.push(s.tech);
+          break;
+        }
+      }
+      if (!applied) return fail;
+      for (var e = 0; e < applied.elim.length; e++) {
+        cands[applied.elim[e][0]] &= ~(1 << (applied.elim[e][1] - 1));
+      }
+    }
+    if (hasConflict(values)) return fail;
+    if (!used.length && boxOnlySolves(givens)) level = 1;
+    return { level: level, solution: values, used: used };
+  }
+
+  function solveSingles(givens) {
+    var values = givens.slice();
+    var cands = T.computeCandidates(values);
+    var empty = 0;
+    for (var i = 0; i < 81; i++) if (!values[i]) empty++;
+    propagateSingles(values, cands, empty);
+    return values;
+  }
+
+  var grader = { grade: grade, hasConflict: hasConflict, boxOnlySolves: boxOnlySolves };
+  Sudoku.grader = grader;
+  if (typeof module !== 'undefined') module.exports = grader;
+})();
+;
+(function () {
+  'use strict';
+  var Sudoku = (globalThis.Sudoku = globalThis.Sudoku || {});
+  var T = Sudoku.techniques;
+
+  // 스펙 4.3. 틀린 칸이 있으면 그것을, 없으면 숫자 하나가 확정될 때까지의 풀이를 돌려준다.
+  // 후보는 사용자 메모가 아니라 values로 새로 계산한다. 틀린 칸이 없으면 values는 정답의 일부라
+  // 판정기와 같은 순서로 진행해 반드시 확정 Step으로 끝난다. 그래도 막히면(일어나지 않아야 함) null.
+  function findHint(givens, solution, values) {
+    var wrong = [];
+    var empty = 0;
+    for (var i = 0; i < 81; i++) {
+      if (!values[i]) empty++;
+      else if (!givens[i] && values[i] !== solution[i]) wrong.push(i);
+    }
+    if (wrong.length) return { kind: 'wrong', cells: wrong };
+    if (!empty) return null;
+
+    var cands = T.computeCandidates(values);
+    var steps = [];
+    for (;;) {
+      for (var a = 0; a < T.SINGLES.length; a++) {
+        var s = T.SINGLES[a].fn(values, cands);
+        if (s) {
+          steps.push(s);
+          return { kind: 'logic', steps: steps };
+        }
+      }
+      var applied = null;
+      for (var b = 0; b < T.ELIMS.length && !applied; b++) applied = T.ELIMS[b].fn(values, cands);
+      if (!applied) return null;
+      steps.push(applied);
+      for (var e = 0; e < applied.elim.length; e++) {
+        cands[applied.elim[e][0]] &= ~(1 << (applied.elim[e][1] - 1));
+      }
+    }
+  }
+
+  var hint = { findHint: findHint };
+  Sudoku.hint = hint;
+  if (typeof module !== 'undefined') module.exports = hint;
+})();
+;
+(function () {
+  'use strict';
+  var Sudoku = (globalThis.Sudoku = globalThis.Sudoku || {});
+  var solver = Sudoku.solver;
+  var grader = Sudoku.grader;
+  var rng = Sudoku.rng;
+
+  // 스펙 3.1의 7단계. 키 순서가 곧 단계 순서다.
+  var LEVELS = {
+    beginner: { level: 1, min: 42, max: 50 },
+    easy: { level: 2, min: 36, max: 45 },
+    medium: { level: 3, min: 30, max: 36 },
+    tricky: { level: 4, min: 28, max: 34 },
+    hard: { level: 5, min: 24, max: 32 },
+    veryHard: { level: 6, min: 22, max: 31 },
+    expert: { level: 7, min: 22, max: 28 },
+  };
+  var KEYS = Object.keys(LEVELS);
+
+  function keyOfLevel(level) {
+    return KEYS[level - 1] || null;
+  }
+
+  // 후보가 안 나오면 같은 완성판으로 칸 순서만 바꿔 다시 시도하는 횟수
+  var RESHUFFLES = 5;
+
+  // 스펙 4.2 절차. 단서 하나를 시도할 때마다 yield 한다.
+  function* steps(difficulty, rand) {
+    var spec = LEVELS[difficulty];
+    var attempts = 0;
+    var fulls = 0;
+    for (;;) {
+      var full = solver.randomFull(rand);
+      fulls++;
+      for (var r = 0; r < RESHUFFLES; r++) {
+        attempts++;
+        var puzzle = full.slice();
+        var clues = 81;
+        var best = null;
+        var order = rng.shuffle(Array.from({ length: 81 }, function (_, i) { return i; }), rand);
+        for (var k = 0; k < 81 && clues > spec.min; k++) {
+          var cell = order[k];
+          var saved = puzzle[cell];
+          puzzle[cell] = 0;
+          var level = grader.grade(puzzle, spec.level).level;
+          if (level >= 1) {
+            clues--;
+            if (level === spec.level && clues <= spec.max) best = { givens: puzzle.slice(), clues: clues };
+          } else {
+            puzzle[cell] = saved;
+          }
+          yield;
+        }
+        if (best) {
+          return { givens: best.givens, solution: full.slice(), clues: best.clues, attempts: attempts, fulls: fulls };
+        }
+      }
+    }
+  }
+
+  function runSync(it) {
+    for (;;) {
+      var r = it.next();
+      if (r.done) return r.value;
+    }
+  }
+
+  function abortError() {
+    var e = new Error('aborted');
+    e.name = 'AbortError';
+    return e;
+  }
+
+  // 첫 조각 전에 한 번 양보해 "문제 만드는 중" 표시가 그려지게 한다.
+  // 탭이 가려져 requestAnimationFrame이 오지 않을 때를 대비해 50ms 타이머와 경쟁시킨다.
+  function defaultFirstYield(cb) {
+    if (typeof requestAnimationFrame !== 'function') {
+      setTimeout(cb, 0);
+      return;
+    }
+    var done = false;
+    function go() {
+      if (done) return;
+      done = true;
+      cb();
+    }
+    requestAnimationFrame(function () { setTimeout(go, 0); });
+    setTimeout(go, 50);
+  }
+
+  function defaultNow() {
+    return typeof performance !== 'undefined' ? performance.now() : Date.now();
+  }
+
+  function runAsync(it, opts) {
+    opts = opts || {};
+    var signal = opts.signal;
+    var sliceMs = opts.sliceMs || 16;
+    var now = opts.now || defaultNow;
+    var firstYield = opts.firstYield || defaultFirstYield;
+    return new Promise(function (resolve, reject) {
+      function run() {
+        if (signal && signal.aborted) {
+          reject(abortError());
+          return;
+        }
+        var start = now();
+        try {
+          for (;;) {
+            var r = it.next();
+            if (r.done) {
+              resolve(r.value);
+              return;
+            }
+            if (now() - start >= sliceMs) break;
+          }
+        } catch (e) {
+          reject(e);
+          return;
+        }
+        setTimeout(run, 0);
+      }
+      firstYield(run);
+    });
+  }
+
+  var generator = { LEVELS: LEVELS, KEYS: KEYS, keyOfLevel: keyOfLevel, RESHUFFLES: RESHUFFLES, steps: steps, runSync: runSync, runAsync: runAsync, abortError: abortError };
+  Sudoku.generator = generator;
+  if (typeof module !== 'undefined') module.exports = generator;
+})();
+;
+(function () {
+  'use strict';
+  var Sudoku = (globalThis.Sudoku = globalThis.Sudoku || {});
+
+  var CSS_SLOT = '/*CSS*/';
+  var JS_SLOT = '/*JS*/';
+
+  function slot(skeleton, mark) {
+    var at = skeleton.indexOf(mark);
+    if (at < 0 || skeleton.indexOf(mark, at + mark.length) >= 0) {
+      throw new Error('뼈대에 ' + mark + ' 자리표시자가 정확히 하나 있어야 합니다');
+    }
+    return at;
+  }
+
+  // 뼈대의 자리표시자에 CSS와 JS를 넣어 HTML을 만든다. 빌드와 공유가 같은 함수를 쓴다.
+  // String.prototype.replace는 $& 같은 패턴을 해석하므로 쓰지 않는다.
+  function buildHtml(skeleton, css, js) {
+    var c = slot(skeleton, CSS_SLOT);
+    var j = slot(skeleton, JS_SLOT);
+    if (c > j) throw new Error('CSS 자리표시자가 JS 자리표시자보다 앞에 있어야 합니다');
+    return skeleton.slice(0, c) + css + skeleton.slice(c + CSS_SLOT.length, j) + js + skeleton.slice(j + JS_SLOT.length);
+  }
+
+  // 뼈대를 스크립트 안 문자열 리터럴로 만든다. < 를 < 로 바꿔 HTML 파서가 태그로 읽지 않게 한다.
+  function escapeSkeleton(skeleton) {
+    return JSON.stringify(skeleton).split('<').join('\\u003c');
+  }
+
+  Sudoku.buildHtml = buildHtml;
+  Sudoku.escapeSkeleton = escapeSkeleton;
+  if (typeof module !== 'undefined') module.exports = { buildHtml: buildHtml, escapeSkeleton: escapeSkeleton };
+})();
+;
+(function () {
+  'use strict';
+  var Sudoku = (globalThis.Sudoku = globalThis.Sudoku || {});
+  var grid = Sudoku.grid;
+
+  // 게임 상태 동작. 모두 순수 함수이고, 바뀐 것이 없으면 받은 객체를 그대로 돌려준다.
+  var HISTORY_LIMIT = 1000;
+  var HINT_LIMIT = 3;
+  var VERSION = 2;
+
+  function newGame(p) {
+    return {
+      version: VERSION,
+      difficulty: p.difficulty,
+      status: 'playing',
+      givens: p.givens.slice(),
+      solution: p.solution.slice(),
+      values: p.givens.slice(),
+      notes: new Array(81).fill(0),
+      history: [],
+      elapsedMs: 0,
+      hintsUsed: 0,
+    };
+  }
+
+  function generatingStub(difficulty) {
+    return { version: VERSION, difficulty: difficulty, status: 'generating' };
+  }
+
+  function canEdit(s) {
+    return s.status === 'playing';
+  }
+
+  function isSolved(s) {
+    if (!s.values) return false;
+    for (var i = 0; i < 81; i++) if (s.values[i] !== s.solution[i]) return false;
+    return true;
+  }
+
+  // changes: [{ i, value, notes }] 바뀐 칸들의 새 값. 이전 값을 기록에 남기고 새 상태를 만든다.
+  function apply(s, changes) {
+    var values = s.values.slice();
+    var notes = s.notes.slice();
+    var cells = [];
+    for (var k = 0; k < changes.length; k++) {
+      var ch = changes[k];
+      cells.push({ i: ch.i, prevValue: values[ch.i], prevNotes: notes[ch.i] });
+      values[ch.i] = ch.value;
+      notes[ch.i] = ch.notes;
+    }
+    var history = s.history.concat([{ cells: cells }]);
+    if (history.length > HISTORY_LIMIT) history = history.slice(history.length - HISTORY_LIMIT);
+    var next = Object.assign({}, s, { values: values, notes: notes, history: history });
+    if (isSolved(next)) next.status = 'completed';
+    return next;
+  }
+
+  function inputDigit(s, cell, digit, memoMode) {
+    if (!canEdit(s) || s.givens[cell]) return s;
+    var bit = 1 << (digit - 1);
+    if (memoMode) {
+      if (s.values[cell]) return s;
+      return apply(s, [{ i: cell, value: 0, notes: s.notes[cell] ^ bit }]);
+    }
+    if (s.values[cell] === digit) {
+      return apply(s, [{ i: cell, value: 0, notes: 0 }]);
+    }
+    return apply(s, placeChanges(s.notes, s.values, cell, digit));
+  }
+
+  // 칸에 숫자를 넣고 같은 행·열·박스의 같은 숫자 메모를 지우는 변경 목록(notes는 그 시점의 메모).
+  function placeChanges(notes, values, cell, digit) {
+    var bit = 1 << (digit - 1);
+    var changes = [{ i: cell, value: digit, notes: 0 }];
+    var peers = grid.PEERS[cell];
+    for (var k = 0; k < peers.length; k++) {
+      var p = peers[k];
+      if (notes[p] & bit) changes.push({ i: p, value: values[p], notes: notes[p] & ~bit });
+    }
+    return changes;
+  }
+
+  function useHint(s) {
+    if (!canEdit(s) || (s.hintsUsed || 0) >= HINT_LIMIT) return s;
+    return Object.assign({}, s, { hintsUsed: (s.hintsUsed || 0) + 1 });
+  }
+
+  // 스펙 4.5: 확정 숫자 + 앞 Step에서 지운 후보를 메모에서 제거 + 자동 정리를 실행취소 한 단위로.
+  // 확정 칸이 이미 차 있으면(두 번 불림) 그대로 돌려준다.
+  function applyHint(s, hint) {
+    if (!canEdit(s) || !hint || hint.kind !== 'logic') return s;
+    var last = hint.steps[hint.steps.length - 1];
+    if (s.values[last.place.cell]) return s;
+    var notes = s.notes.slice();
+    var touched = {};
+    for (var k = 0; k < hint.steps.length - 1; k++) {
+      var elim = hint.steps[k].elim;
+      for (var e = 0; e < elim.length; e++) {
+        var c = elim[e][0], b = 1 << (elim[e][1] - 1);
+        if (notes[c] & b) {
+          notes[c] &= ~b;
+          touched[c] = true;
+        }
+      }
+    }
+    var changes = placeChanges(notes, s.values, last.place.cell, last.place.digit);
+    var seen = {};
+    changes.forEach(function (ch) { seen[ch.i] = true; });
+    Object.keys(touched).forEach(function (key) {
+      var i = Number(key);
+      if (!seen[i]) changes.push({ i: i, value: s.values[i], notes: notes[i] });
+    });
+    return apply(s, changes);
+  }
+
+  // 틀린 칸 힌트의 [지우기]. 이미 빈 칸·주어진 칸은 건너뛰고, 바뀐 칸이 없으면 그대로.
+  function clearWrong(s, cells) {
+    if (!canEdit(s)) return s;
+    var changes = [];
+    cells.forEach(function (i) {
+      if (!s.givens[i] && s.values[i]) changes.push({ i: i, value: 0, notes: 0 });
+    });
+    return changes.length ? apply(s, changes) : s;
+  }
+
+  function erase(s, cell) {
+    if (!canEdit(s) || s.givens[cell]) return s;
+    if (!s.values[cell] && !s.notes[cell]) return s;
+    return apply(s, [{ i: cell, value: 0, notes: 0 }]);
+  }
+
+  function undo(s) {
+    if (!canEdit(s) || !s.history.length) return s;
+    var last = s.history[s.history.length - 1];
+    var values = s.values.slice();
+    var notes = s.notes.slice();
+    for (var k = last.cells.length - 1; k >= 0; k--) {
+      var c = last.cells[k];
+      values[c.i] = c.prevValue;
+      notes[c.i] = c.prevNotes;
+    }
+    return Object.assign({}, s, { values: values, notes: notes, history: s.history.slice(0, -1) });
+  }
+
+  function restart(s) {
+    if (s.status === 'generating') return s;
+    return Object.assign({}, s, {
+      status: 'playing',
+      values: s.givens.slice(),
+      notes: new Array(81).fill(0),
+      history: [],
+      elapsedMs: 0,
+    });
+  }
+
+  function pause(s) {
+    return s.status === 'playing' ? Object.assign({}, s, { status: 'paused' }) : s;
+  }
+
+  function resume(s) {
+    return s.status === 'paused' ? Object.assign({}, s, { status: 'playing' }) : s;
+  }
+
+  function setElapsed(s, ms) {
+    return s.elapsedMs === ms ? s : Object.assign({}, s, { elapsedMs: ms });
+  }
+
+  function conflicts(values) {
+    var out = new Array(81).fill(false);
+    for (var u = 0; u < 27; u++) {
+      var cells = grid.UNITS[u];
+      for (var a = 0; a < 9; a++) {
+        var va = values[cells[a]];
+        if (!va) continue;
+        for (var b = a + 1; b < 9; b++) {
+          if (values[cells[b]] === va) {
+            out[cells[a]] = true;
+            out[cells[b]] = true;
+          }
+        }
+      }
+    }
+    return out;
+  }
+
+  function remaining(values) {
+    var out = [0, 9, 9, 9, 9, 9, 9, 9, 9, 9];
+    for (var i = 0; i < 81; i++) if (values[i]) out[values[i]]--;
+    return out;
+  }
+
+  function hasProgress(s) {
+    if (!s.values) return false;
+    for (var i = 0; i < 81; i++) {
+      if (s.values[i] !== s.givens[i] || s.notes[i]) return true;
+    }
+    return false;
+  }
+
+  var state = {
+    HISTORY_LIMIT: HISTORY_LIMIT, HINT_LIMIT: HINT_LIMIT, VERSION: VERSION,
+    useHint: useHint, applyHint: applyHint, clearWrong: clearWrong,
+    newGame: newGame, generatingStub: generatingStub, canEdit: canEdit, isSolved: isSolved,
+    inputDigit: inputDigit, erase: erase, undo: undo, restart: restart,
+    pause: pause, resume: resume, setElapsed: setElapsed,
+    conflicts: conflicts, remaining: remaining, hasProgress: hasProgress,
+  };
+  Sudoku.state = state;
+  if (typeof module !== 'undefined') module.exports = state;
+})();
+;
+(function () {
+  'use strict';
+  var Sudoku = (globalThis.Sudoku = globalThis.Sudoku || {});
+
+  var PREFIX = 'sudoku:v1:';
+  var DIFFICULTIES = ['beginner', 'easy', 'medium', 'tricky', 'hard', 'veryHard', 'expert'];
+  var VERSION = 2;    // state.js의 VERSION과 같다
+  var HINT_LIMIT = 3; // state.js의 HINT_LIMIT과 같다
+  var STATUSES = ['generating', 'playing', 'paused', 'completed'];
+  var HISTORY_LIMIT = 1000; // state.js의 HISTORY_LIMIT과 같다
+
+  function isIntArray(a, max) {
+    if (!Array.isArray(a) || a.length !== 81) return false;
+    for (var i = 0; i < 81; i++) {
+      var x = a[i];
+      if (typeof x !== 'number' || x !== Math.floor(x) || x < 0 || x > max) return false;
+    }
+    return true;
+  }
+
+  function isPuzzle(p) {
+    return !!p && isIntArray(p.givens, 9) && isIntArray(p.solution, 9);
+  }
+
+  function isInt(x, min, max) {
+    return typeof x === 'number' && x === Math.floor(x) && x >= min && x <= max;
+  }
+
+  function isValidHistory(h) {
+    if (!Array.isArray(h) || h.length > HISTORY_LIMIT) return false;
+    for (var k = 0; k < h.length; k++) {
+      var e = h[k];
+      if (!e || !Array.isArray(e.cells) || !e.cells.length) return false;
+      for (var j = 0; j < e.cells.length; j++) {
+        var c = e.cells[j];
+        if (!c || !isInt(c.i, 0, 80) || !isInt(c.prevValue, 0, 9) || !isInt(c.prevNotes, 0, 511)) return false;
+      }
+    }
+    return true;
+  }
+
+  function isValidGame(g) {
+    if (!g || typeof g !== 'object' || g.version !== VERSION) return false;
+    if (DIFFICULTIES.indexOf(g.difficulty) < 0 || STATUSES.indexOf(g.status) < 0) return false;
+    if (g.status === 'generating') return true;
+    if (!(isPuzzle(g) && isIntArray(g.values, 9) && isIntArray(g.notes, 511) && isValidHistory(g.history) &&
+      typeof g.elapsedMs === 'number' && isFinite(g.elapsedMs) && g.elapsedMs >= 0 && isInt(g.hintsUsed, 0, HINT_LIMIT))) return false;
+    for (var i = 0; i < 81; i++) {
+      if (g.givens[i] && g.values[i] !== g.givens[i]) return false;
+    }
+    return true;
+  }
+
+  // getLs: () => localStorage. 접근 자체가 예외를 던질 수 있다.
+  // 처음 실패하면 available=false로 바꾸고 onUnavailable을 한 번 부른 뒤, 이후 모든 호출은 아무것도 하지 않는다.
+  function create(getLs, opts) {
+    var onUnavailable = (opts && opts.onUnavailable) || function () {};
+    var api = { available: true };
+
+    function fail() {
+      if (!api.available) return;
+      api.available = false;
+      onUnavailable();
+    }
+    function read(key) {
+      if (!api.available) return null;
+      try {
+        var raw = getLs().getItem(PREFIX + key);
+        if (raw === null) return null;
+        try {
+          return { value: JSON.parse(raw) };
+        } catch (e) {
+          return { value: undefined };
+        }
+      } catch (e) {
+        fail();
+        return null;
+      }
+    }
+    function write(key, value) {
+      if (!api.available) return;
+      try {
+        getLs().setItem(PREFIX + key, JSON.stringify(value));
+      } catch (e) {
+        fail();
+      }
+    }
+    function remove(key) {
+      if (!api.available) return;
+      try {
+        getLs().removeItem(PREFIX + key);
+      } catch (e) {
+        fail();
+      }
+    }
+
+    api.loadGame = function () {
+      var r = read('game');
+      if (!r) return null;
+      if (!isValidGame(r.value)) {
+        remove('game');
+        return null;
+      }
+      return r.value;
+    };
+    api.saveGame = function (g) { write('game', g); };
+
+    // { version: 2, puzzles: { <난이도>: { givens, solution } } }. 버전이 다르면 통째로 버린다
+    // (키 이름이 같아도 뜻이 바뀐 이전 문제를 쓰지 않기 위해).
+    function prefetchAll() {
+      var r = read('prefetch');
+      var v = r && r.value;
+      return v && v.version === VERSION && v.puzzles && typeof v.puzzles === 'object' ? v.puzzles : {};
+    }
+    function writePrefetch(all) {
+      write('prefetch', { version: VERSION, puzzles: all });
+    }
+    api.loadPrefetch = function (diff) {
+      var p = prefetchAll()[diff];
+      return isPuzzle(p) ? { givens: p.givens, solution: p.solution } : null;
+    };
+    api.savePrefetch = function (diff, p) {
+      var all = prefetchAll();
+      all[diff] = { givens: p.givens, solution: p.solution };
+      writePrefetch(all);
+    };
+    api.takePrefetch = function (diff) {
+      var all = prefetchAll();
+      var p = all[diff];
+      if (!(diff in all)) return null;
+      delete all[diff];
+      writePrefetch(all);
+      return isPuzzle(p) ? { givens: p.givens, solution: p.solution } : null;
+    };
+
+    api.loadSettings = function () {
+      var r = read('settings');
+      var theme = r && r.value && (r.value.theme === 'light' || r.value.theme === 'dark') ? r.value.theme : null;
+      return { theme: theme };
+    };
+    api.saveSettings = function (s) { write('settings', { theme: s.theme || null }); };
+
+    return api;
+  }
+
+  var storage = { create: create, isValidGame: isValidGame, PREFIX: PREFIX };
+  Sudoku.storage = storage;
+  if (typeof module !== 'undefined') module.exports = storage;
+})();
+;
+(function () {
+  'use strict';
+  var Sudoku = (globalThis.Sudoku = globalThis.Sudoku || {});
+
+  // 시간은 setInterval 횟수가 아니라 now() 차이로 누적한다(백그라운드 타이머 제한에 영향받지 않게).
+  function create(opts) {
+    var now = (opts && opts.now) || function () { return performance.now(); };
+    var base = 0;
+    var startedAt = null;
+    return {
+      start: function () { if (startedAt === null) startedAt = now(); },
+      stop: function () {
+        if (startedAt === null) return;
+        base += now() - startedAt;
+        startedAt = null;
+      },
+      isRunning: function () { return startedAt !== null; },
+      elapsed: function () { return base + (startedAt === null ? 0 : now() - startedAt); },
+      set: function (ms) {
+        base = ms;
+        if (startedAt !== null) startedAt = now();
+      },
+    };
+  }
+
+  function pad(n) { return n < 10 ? '0' + n : String(n); }
+
+  function format(ms) {
+    var total = Math.floor(ms / 1000);
+    var h = Math.floor(total / 3600);
+    var m = Math.floor((total % 3600) / 60);
+    var s = total % 60;
+    return h > 0 ? h + ':' + pad(m) + ':' + pad(s) : pad(m) + ':' + pad(s);
+  }
+
+  var timer = { create: create, format: format };
+  Sudoku.timer = timer;
+  if (typeof module !== 'undefined') module.exports = timer;
+})();
+;
+(function () {
+  'use strict';
+  var Sudoku = (globalThis.Sudoku = globalThis.Sudoku || {});
+
+  function abortError() {
+    var e = new Error('aborted');
+    e.name = 'AbortError';
+    return e;
+  }
+
+  // 생성 작업 큐. 한 번에 작업 하나만 돈다.
+  // 전경(사용자가 요청한 새 게임)은 돌던 작업을 모두 취소하고 시작한다.
+  // 배경(미리 만들기)은 전경이 없고 탭이 보일 때만 돈다. 가려지면 취소했다가 보이면 처음부터 다시 한다.
+  function create(opts) {
+    var runJob = opts.runJob;
+    var isHidden = opts.isHidden || function () { return false; };
+    var onBackgroundDone = opts.onBackgroundDone || function () {};
+    var current = null;      // { kind, diff, ac }
+    var pendingBg = null;    // 미리 만들 난이도
+
+    function abortCurrent() {
+      if (current) {
+        current.ac.abort();
+        current = null;
+      }
+    }
+
+    function start(kind, diff) {
+      var job = { kind: kind, diff: diff, ac: new AbortController() };
+      current = job;
+      var p;
+      try {
+        p = Promise.resolve(runJob(diff, job.ac.signal));
+      } catch (e) {
+        p = Promise.reject(e);
+      }
+      return p.then(function (result) {
+        if (job.ac.signal.aborted) throw abortError();
+        if (current === job) current = null;
+        return result;
+      }, function (err) {
+        if (current === job) current = null;
+        throw job.ac.signal.aborted ? abortError() : err;
+      });
+    }
+
+    function tryStartBackground() {
+      if (current || !pendingBg || isHidden()) return;
+      var diff = pendingBg;
+      start('background', diff).then(function (result) {
+        if (pendingBg === diff) pendingBg = null;
+        onBackgroundDone(diff, result);
+        tryStartBackground();
+      }, function () {
+        tryStartBackground();
+      });
+    }
+
+    return {
+      requestForeground: function (diff) {
+        abortCurrent();
+        return start('foreground', diff).then(function (result) {
+          setTimeout(tryStartBackground, 0);
+          return result;
+        }, function (err) {
+          if (err.name !== 'AbortError') setTimeout(tryStartBackground, 0);
+          throw err;
+        });
+      },
+      requestBackground: function (diff) {
+        if (current && current.kind === 'background' && current.diff !== diff) abortCurrent();
+        pendingBg = diff;
+        tryStartBackground();
+      },
+      onVisibilityChange: function () {
+        if (isHidden()) {
+          if (current && current.kind === 'background') abortCurrent();
+        } else {
+          tryStartBackground();
+        }
+      },
+      cancelAll: function () {
+        pendingBg = null;
+        abortCurrent();
+      },
+      isBusy: function () { return !!current && current.kind === 'foreground'; },
+    };
+  }
+
+  var scheduler = { create: create };
+  Sudoku.scheduler = scheduler;
+  if (typeof module !== 'undefined') module.exports = scheduler;
+})();
+;
+(function () {
+  'use strict';
+  var Sudoku = (globalThis.Sudoku = globalThis.Sudoku || {});
+
+  // 힌트 설명 문구(스펙 5.4). hintText(step, page): page 0 = 근거, 1 = 결과. 틀린 칸 힌트는 page 0 하나.
+  var BOX_NAMES = ['왼쪽 위 박스', '위 가운데 박스', '오른쪽 위 박스', '왼쪽 가운데 박스', '가운데 박스',
+    '오른쪽 가운데 박스', '왼쪽 아래 박스', '아래 가운데 박스', '오른쪽 아래 박스'];
+  var TITLES = {
+    boxHiddenSingle: 'Hidden Single (박스)', nakedSingle: 'Naked Single', pointing: 'Pointing', claiming: 'Claiming',
+    nakedPair: 'Naked Pair', hiddenPair: 'Hidden Pair', nakedTriple: 'Naked Triple', hiddenTriple: 'Hidden Triple',
+    xWing: 'X-Wing', swordfish: 'Swordfish', xyWing: 'XY-Wing', xyzWing: 'XYZ-Wing',
+  };
+  // 숫자를 읽었을 때 받침이 있는지(일 삼 육 칠 팔)
+  var DIGIT_FINAL = [false, true, false, true, false, false, true, true, true, false];
+
+  function hasFinal(word) {
+    var ch = word.charAt(word.length - 1);
+    if (ch >= '0' && ch <= '9') return DIGIT_FINAL[Number(ch)];
+    var code = ch.charCodeAt(0) - 0xac00;
+    return code >= 0 && code < 11172 && code % 28 !== 0;
+  }
+  // 받침이 있으면 a(은·이·을), 없으면 b(는·가·를)를 붙인다.
+  function j(word, a, b) { return word + (hasFinal(word) ? a : b); }
+
+  function cellName(i) { return (Math.floor(i / 9) + 1) + '행 ' + (i % 9 + 1) + '열'; }
+  function unitName(u) {
+    if (u < 9) return (u + 1) + '행';
+    if (u < 18) return (u - 8) + '열';
+    return BOX_NAMES[u - 18];
+  }
+  function cellList(cells) { return cells.map(cellName).join('·'); }
+  function unitList(units) { return units.map(unitName).join('·'); }
+  function digitList(ds) { return ds.join('·'); }
+
+  function hintTitle(step) {
+    if (step.kind === 'wrong') return '틀린 숫자';
+    if (step.tech === 'hiddenSingle') return 'Hidden Single (' + (step.units[0] < 9 ? '행' : '열') + ')';
+    return TITLES[step.tech];
+  }
+
+  function hintText(step, page) {
+    if (step.kind === 'wrong') return '표시한 ' + step.cells.length + '칸의 숫자가 정답과 다릅니다.';
+    var d = String(step.digits[0]);
+    var ds = digitList(step.digits);
+    var u = step.units;
+    switch (step.tech) {
+      case 'boxHiddenSingle':
+      case 'hiddenSingle':
+        return page === 0 ? unitName(u[0]) + '에서 ' + j(d, '이', '가') + ' 들어갈 수 있는 칸은 하나뿐입니다.'
+          : placed(step);
+      case 'nakedSingle':
+        return page === 0 ? cellName(step.cells[0]) + '에는 ' + d + ' 말고 다른 숫자가 들어갈 수 없습니다.'
+          : placed(step);
+      case 'pointing':
+        return page === 0 ? unitName(u[0]) + '에서 ' + j(d, '은', '는') + ' ' + unitName(u[1]) + '에만 들어갈 수 있습니다.'
+          : '그래서 ' + unitName(u[1]) + '의 다른 박스에서는 ' + j(d, '을', '를') + ' 지울 수 있습니다.';
+      case 'claiming':
+        return page === 0 ? unitName(u[0]) + '에서 ' + j(d, '은', '는') + ' ' + unitName(u[1]) + '에만 들어갈 수 있습니다.'
+          : '그래서 ' + unitName(u[1]) + '의 다른 칸에서는 ' + j(d, '을', '를') + ' 지울 수 있습니다.';
+      case 'nakedPair':
+      case 'nakedTriple':
+        return page === 0 ? cellList(step.cells) + '에는 ' + ds + '만 들어갈 수 있습니다.'
+          : '그래서 ' + unitName(u[0]) + '의 다른 칸에서는 ' + j(ds, '을', '를') + ' 지울 수 있습니다.';
+      case 'hiddenPair':
+      case 'hiddenTriple':
+        return page === 0 ? unitName(u[0]) + '에서 ' + j(ds, '은', '는') + ' ' + cellList(step.cells) + '에만 들어갈 수 있습니다.'
+          : '그래서 ' + cellList(step.cells) + '에서는 다른 후보를 지울 수 있습니다.';
+      case 'xWing':
+      case 'swordfish': {
+        var n = u.length / 2;
+        var base = unitList(u.slice(0, n)), cross = unitList(u.slice(n));
+        return page === 0 ? j(d, '은', '는') + ' ' + base + '에서 ' + cross + '에만 들어갈 수 있습니다.'
+          : '그래서 ' + cross + '의 다른 칸에서는 ' + j(d, '을', '를') + ' 지울 수 있습니다.';
+      }
+      case 'xyWing': {
+        var z = step.elim[0][1];
+        var ab = step.digits.filter(function (x) { return x !== z; });
+        return page === 0 ? j(cellName(step.cells[0]), '이', '가') + ' ' + j(String(ab[0]), '이든', '든') + ' ' +
+          j(String(ab[1]), '이든', '든') + ' ' + cellList(step.cells.slice(1)) + ' 중 한 칸은 ' + z + '입니다.'
+          : '그래서 두 칸을 모두 보는 칸에서는 ' + j(String(z), '을', '를') + ' 지울 수 있습니다.';
+      }
+      case 'xyzWing': {
+        var zz = step.elim[0][1];
+        return page === 0 ? cellList(step.cells) + ' 중 한 칸은 반드시 ' + zz + '입니다.'
+          : '그래서 세 칸을 모두 보는 칸에서는 ' + j(String(zz), '을', '를') + ' 지울 수 있습니다.';
+      }
+    }
+    return '';
+  }
+
+  function placed(step) {
+    return j(cellName(step.place.cell), '은', '는') + ' ' + step.place.digit + '입니다.';
+  }
+
+  // 레이아웃 검사용: 가장 긴 인자(오른쪽 가운데 박스, 9행 9열, 숫자 3개, 줄 3개)로 만든 문구 27개.
+  function samples() {
+    var c = 80, B = 23;
+    var steps = [
+      { tech: 'boxHiddenSingle', place: { cell: c, digit: 7 }, units: [B], cells: [c], digits: [7] },
+      { tech: 'hiddenSingle', place: { cell: c, digit: 7 }, units: [8], cells: [c], digits: [7] },
+      { tech: 'nakedSingle', place: { cell: c, digit: 7 }, units: [8, 17, 26], cells: [c], digits: [7] },
+      { tech: 'pointing', elim: [[0, 7]], units: [B, 8], cells: [c, c], digits: [7] },
+      { tech: 'claiming', elim: [[0, 7]], units: [8, B], cells: [c, c], digits: [7] },
+      { tech: 'nakedPair', elim: [[0, 7]], units: [B], cells: [c, c], digits: [7, 8] },
+      { tech: 'hiddenPair', elim: [[0, 7]], units: [B], cells: [c, c], digits: [7, 8] },
+      { tech: 'nakedTriple', elim: [[0, 7]], units: [B], cells: [c, c, c], digits: [6, 7, 8] },
+      { tech: 'hiddenTriple', elim: [[0, 7]], units: [B], cells: [c, c, c], digits: [6, 7, 8] },
+      { tech: 'xWing', elim: [[0, 7]], units: [6, 8, 15, 17], cells: [c, c, c, c], digits: [7] },
+      { tech: 'swordfish', elim: [[0, 7]], units: [2, 5, 8, 11, 14, 17], cells: [c, c, c, c, c, c], digits: [7] },
+      { tech: 'xyWing', elim: [[0, 8]], units: [], cells: [c, c, c], digits: [6, 7, 8] },
+      { tech: 'xyzWing', elim: [[0, 8]], units: [], cells: [c, c, c], digits: [6, 7, 8] },
+    ];
+    var out = [];
+    steps.forEach(function (s) {
+      for (var p = 0; p < 2; p++) out.push({ name: hintTitle(s), pages: '10/10', text: hintText(s, p) });
+    });
+    var w = { kind: 'wrong', cells: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] };
+    out.push({ name: hintTitle(w), pages: '10/10', text: hintText(w, 0) });
+    return out;
+  }
+
+  var hinttext = {
+    BOX_NAMES: BOX_NAMES, hintText: hintText, hintTitle: hintTitle, samples: samples,
+    cellName: cellName, unitName: unitName,
+  };
+  hintText.samples = samples;
+  Sudoku.hinttext = hinttext;
+  if (typeof module !== 'undefined') module.exports = hinttext;
+})();
+;
+(function () {
+  'use strict';
+  var Sudoku = (globalThis.Sudoku = globalThis.Sudoku || {});
+  var grid = Sudoku.grid;
+  var T = Sudoku.techniques;
+  var X = Sudoku.hinttext;
+
+  var DIFFICULTY_LABELS = {
+    beginner: '입문', easy: '쉬움', medium: '보통', tricky: '조금 어려움', hard: '어려움', veryHard: '매우 어려움', expert: '전문가',
+  };
+
+  function el(tag, attrs, children) {
+    var node = document.createElement(tag);
+    if (attrs) {
+      Object.keys(attrs).forEach(function (k) {
+        if (k === 'text') node.textContent = attrs[k];
+        else if (k === 'className') node.className = attrs[k];
+        else node.setAttribute(k, attrs[k]);
+      });
+    }
+    (children || []).forEach(function (c) { node.appendChild(c); });
+    return node;
+  }
+
+  // 글꼴에 따라 기호 글자가 안 보이거나 이모지로 바뀌므로 아이콘은 SVG로 그린다.
+  var ICONS = {
+    pause: ['M9 5v14', 'M15 5v14'],
+    play: ['M7 4.5v15l12-7.5z'],
+    'new': ['M20 12a8 8 0 1 1-2.34-5.66', 'M20 4v5h-5'],
+    theme: ['M20 13.2A8 8 0 1 1 10.8 4a6.2 6.2 0 0 0 9.2 9.2z'],
+    share: ['M12 15V3', 'M7 8l5-5 5 5', 'M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6'],
+    undo: ['M9 14L4 9l5-5', 'M4 9h10.5a5.5 5.5 0 0 1 0 11H11'],
+    erase: ['M21 5H9l-6 7 6 7h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1z', 'M17.5 9l-6 6', 'M11.5 9l6 6'],
+    memo: ['M12 20h9', 'M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z'],
+    restart: ['M3 12a9 9 0 1 0 3-6.7', 'M3 4v5h5'],
+    hint: ['M9 18h6', 'M10 21h4', 'M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1 2V16h5.2v-.2c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z'],
+  };
+  var SVG_NS = 'http://www.w3.org/2000/svg';
+
+  function icon(name) {
+    var svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('class', 'ico');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('data-icon', name);
+    ICONS[name].forEach(function (d) {
+      var path = document.createElementNS(SVG_NS, 'path');
+      path.setAttribute('d', d);
+      svg.appendChild(path);
+    });
+    return svg;
+  }
+
+  function iconButton(id, name, label) {
+    return el('button', { id: id, type: 'button', className: 'btn', 'aria-label': label, title: label }, [icon(name)]);
+  }
+
+  function toolButton(id, name, label) {
+    return el('button', { id: id, type: 'button', className: 'btn tool', 'aria-label': label, title: label }, [
+      icon(name),
+      el('span', { className: 'lbl', 'aria-hidden': 'true', text: label }),
+    ]);
+  }
+
+  // #app을 비우고 화면 구조를 새로 만든다("전체 저장"으로 저장된 DOM에서 열려도 한 벌만 그려지게).
+  function mount(root) {
+    while (root.firstChild) root.removeChild(root.firstChild);
+
+    var select = el('select', { id: 'difficulty', className: 'difficulty', 'aria-label': '난이도', title: '난이도' });
+    Object.keys(DIFFICULTY_LABELS).forEach(function (k) {
+      select.appendChild(el('option', { value: k, text: DIFFICULTY_LABELS[k] }));
+    });
+
+    var bar = el('header', { className: 'bar' }, [
+      el('h1', { className: 'title', text: '스도쿠' }),
+      select,
+      el('span', { id: 'timer', className: 'timer', role: 'timer', 'aria-label': '걸린 시간', text: '00:00' }),
+      iconButton('pause', 'pause', '일시정지'),
+      el('span', { className: 'spacer' }),
+      iconButton('new', 'new', '새 게임'),
+      iconButton('theme', 'theme', '밝은/어두운 화면 바꾸기'),
+      iconButton('share', 'share', '이 게임 파일 공유하기'),
+    ]);
+
+    var board = el('div', { id: 'board', className: 'board', role: 'grid', 'aria-label': '스도쿠 판' });
+    var cells = [];
+    for (var i = 0; i < 81; i++) {
+      var r = grid.row(i), c = grid.col(i);
+      var notes = el('span', { className: 'n', 'aria-hidden': 'true' });
+      for (var d = 1; d <= 9; d++) notes.appendChild(el('span', { 'data-d': String(d), text: String(d) }));
+      var cls = 'cell' + (c === 2 || c === 5 ? ' bx-r' : '') + (r === 2 || r === 5 ? ' bx-b' : '');
+      var cell = el('button', { type: 'button', className: cls, 'data-i': String(i), role: 'gridcell', tabindex: '-1',
+        'aria-label': (r + 1) + '행 ' + (c + 1) + '열' }, [el('span', { className: 'v' }), notes]);
+      board.appendChild(cell);
+      cells.push(cell);
+    }
+
+    var overlayMsg = el('p', { className: 'msg' });
+    var resume = el('button', { id: 'resume', type: 'button', className: 'btn primary', text: '계속하기' });
+    var overlay = el('div', { id: 'overlay', className: 'overlay' }, [overlayMsg, resume]);
+    overlay.hidden = true;
+
+    var hintBtn = toolButton('hint', 'hint', '힌트');
+    hintBtn.appendChild(el('small', { className: 'badge', 'aria-hidden': 'true' }));
+    var tools = el('div', { id: 'tools', className: 'tools' }, [
+      toolButton('undo', 'undo', '실행취소'),
+      toolButton('erase', 'erase', '지우기'),
+      toolButton('memo', 'memo', '메모'),
+      hintBtn,
+      toolButton('restart', 'restart', '처음부터'),
+    ]);
+    tools.querySelector('#memo').setAttribute('aria-pressed', 'false');
+
+    // 힌트 창(스펙 5.1). 한 번만 만들고 update에서 내용만 바꾼다(포커스 유지).
+    var hintName = el('span', { className: 'hint-name' });
+    var hintPages = el('span', { className: 'hint-pages' });
+    var hintText = el('p', { className: 'hint-text' });
+    var hintClose = el('button', { id: 'hint-close', type: 'button', className: 'btn', text: '닫기' });
+    var hintPrev = el('button', { id: 'hint-prev', type: 'button', className: 'btn', text: '이전' });
+    var hintNext = el('button', { id: 'hint-next', type: 'button', className: 'btn primary', text: '다음' });
+    var hintPanel = el('div', { id: 'hint-panel', className: 'hint', role: 'region', 'aria-label': '힌트', 'aria-live': 'polite' }, [
+      el('div', { className: 'hint-title' }, [el('span', { className: 'hint-label', text: '힌트 · ' }), hintName, hintPages]),
+      hintText,
+      el('div', { className: 'hint-actions' }, [hintClose, el('span', { className: 'spacer' }), hintPrev, hintNext]),
+    ]);
+
+    var pad = el('div', { id: 'pad', className: 'pad' });
+    var nums = [];
+    for (d = 1; d <= 9; d++) {
+      var b = el('button', { type: 'button', className: 'btn num', 'data-d': String(d), 'aria-label': '숫자 ' + d }, [
+        el('span', { className: 'd', text: String(d) }),
+        el('small', { className: 'left' }),
+      ]);
+      pad.appendChild(b);
+      nums.push(b);
+    }
+
+    var modalMsg = el('div', { className: 'modal-msg' });
+    var modalActions = el('div', { className: 'modal-actions' });
+    var modal = el('div', { id: 'modal', className: 'modal-back' }, [
+      el('div', { className: 'modal', role: 'dialog', 'aria-modal': 'true' }, [modalMsg, modalActions]),
+    ]);
+    modal.hidden = true;
+
+    var toast = el('div', { id: 'toast', className: 'toast', role: 'status' });
+    toast.hidden = true;
+
+    var app = el('div', { className: 'app' }, [
+      bar,
+      el('main', { className: 'main' }, [
+        el('div', { className: 'board-wrap' }, [board, overlay]),
+        el('div', { className: 'side' }, [tools, pad, hintPanel]),
+      ]),
+      modal,
+      toast,
+    ]);
+    root.appendChild(app);
+
+    return {
+      root: root, select: select, timer: bar.querySelector('#timer'), pause: bar.querySelector('#pause'),
+      newGame: bar.querySelector('#new'), theme: bar.querySelector('#theme'), share: bar.querySelector('#share'),
+      board: board, cells: cells, overlay: overlay, overlayMsg: overlayMsg, resume: resume,
+      undo: tools.querySelector('#undo'), erase: tools.querySelector('#erase'), memo: tools.querySelector('#memo'),
+      restart: tools.querySelector('#restart'), pad: pad, nums: nums,
+      hint: hintBtn, side: app.querySelector('.side'), hintPanel: hintPanel, hintName: hintName, hintPages: hintPages,
+      hintText: hintText, hintClose: hintClose, hintPrev: hintPrev, hintNext: hintNext,
+      modal: modal, modalMsg: modalMsg, modalActions: modalActions, modalResolve: null,
+      toast: toast, toastTimer: null,
+    };
+  }
+
+  function setClass(node, cls, on) {
+    if (node.classList.contains(cls) !== on) node.classList.toggle(cls, on);
+  }
+
+  // 힌트 장 수: 틀린 칸 1장, 논리 힌트는 Step마다 근거·결과 2장.
+  function hintPages(data) {
+    return data.kind === 'wrong' ? 1 : data.steps.length * 2;
+  }
+
+  // 막는 칸: 행 → 열 → 박스 순으로, 같은 종류 안에서는 칸 번호가 작은, 숫자 d를 가진 이웃(스펙 4.4).
+  function blocker(values, c, d) {
+    var us = grid.CELL_UNITS[c];
+    for (var k = 0; k < 3; k++) {
+      var cells = grid.UNITS[us[k]];
+      for (var m = 0; m < 9; m++) if (cells[m] !== c && values[cells[m]] === d) return cells[m];
+    }
+    return -1;
+  }
+
+  // 판 위 표시 계산(스펙 5.3). 칸마다 클래스 묶음과 작은 숫자 표시를 돌려준다.
+  function hintMarks(s, h) {
+    var cls = []; var notes = []; var answer = {};
+    for (var i = 0; i < 81; i++) { cls.push({}); notes.push({}); }
+    var data = h.data;
+    if (data.kind === 'wrong') {
+      data.cells.forEach(function (c) { cls[c]['h-wrong'] = true; });
+      return { cls: cls, notes: notes, answer: answer };
+    }
+    var k = Math.floor(h.page / 2), sub = h.page % 2;
+    var step = data.steps[k];
+    var cands = T.computeCandidates(s.values);
+    for (var p = 0; p < k; p++) {
+      data.steps[p].elim.forEach(function (e) { cands[e[0]] &= ~(1 << (e[1] - 1)); });
+    }
+    var gone = T.computeCandidates(s.values);
+    step.units.forEach(function (u) { grid.UNITS[u].forEach(function (c) { cls[c]['h-unit'] = true; }); });
+    step.cells.forEach(function (c) { cls[c]['h-cell'] = true; });
+    var dset = {};
+    step.digits.forEach(function (d) { dset[d] = true; });
+    if (step.elim) {
+      for (i = 0; i < 81; i++) {
+        if (s.values[i]) continue;
+        for (var d = 1; d <= 9; d++) if (cands[i] & (1 << (d - 1))) notes[i][d] = 'h-cand';
+      }
+      step.cells.forEach(function (c) {
+        for (var d2 = 1; d2 <= 9; d2++) if (dset[d2] && (cands[c] & (1 << (d2 - 1)))) notes[c][d2] = 'h-digit';
+      });
+      if (sub === 1) step.elim.forEach(function (e) { notes[e[0]][e[1]] = 'h-elim'; });
+      return { cls: cls, notes: notes, answer: answer };
+    }
+    var c0 = step.place.cell, d0 = step.place.digit;
+    if (sub === 1) {
+      cls[c0]['h-answer'] = true;
+      answer[c0] = d0;
+      return { cls: cls, notes: notes, answer: answer };
+    }
+    notes[c0][d0] = 'h-digit';
+    if (step.tech === 'nakedSingle') {
+      for (var x = 1; x <= 9; x++) {
+        if (x === d0) continue;
+        var b = blocker(s.values, c0, x);
+        if (b >= 0) cls[b]['h-block'] = true;
+        else if (gone[c0] & (1 << (x - 1))) notes[c0][x] = 'h-gone';
+      }
+    } else {
+      grid.UNITS[step.units[0]].forEach(function (c) {
+        if (c === c0 || s.values[c]) return;
+        var b = blocker(s.values, c, d0);
+        if (b >= 0) cls[b]['h-block'] = true;
+        else notes[c][d0] = 'h-gone';
+      });
+    }
+    return { cls: cls, notes: notes, answer: answer };
+  }
+
+  var HINT_CLASSES = ['h-unit', 'h-cell', 'h-answer', 'h-block', 'h-wrong'];
+  var NOTE_CLASSES = ['h-cand', 'h-digit', 'h-elim', 'h-gone'];
+
+  // view = { state, selected, memoMode, conflicts, remaining, hint: null | { data, page, sample }, hintLimit }
+  function update(refs, view) {
+    var s = view.state;
+    var hasBoard = !!s.values;
+    var status = s.status;
+    var hv = hasBoard && view.hint ? view.hint : null;
+    var sel = hv ? -1 : view.selected;
+    var selVal = hasBoard && sel >= 0 ? s.values[sel] : 0;
+    var peers = sel >= 0 ? grid.PEERS[sel] : [];
+    var marks = hv ? hintMarks(s, hv) : null;
+
+    for (var i = 0; i < 81; i++) {
+      var cell = refs.cells[i];
+      var v = hasBoard ? s.values[i] : 0;
+      var notes = hasBoard && !hv ? s.notes[i] : 0;
+      setClass(cell, 'given', hasBoard && !!s.givens[i]);
+      setClass(cell, 'selected', i === sel);
+      setClass(cell, 'related', sel >= 0 && peers.indexOf(i) >= 0);
+      setClass(cell, 'same', !!selVal && v === selVal);
+      setClass(cell, 'conflict', hasBoard && !hv && view.conflicts[i]);
+      HINT_CLASSES.forEach(function (c) { setClass(cell, c, !!(marks && marks.cls[i][c])); });
+      var shown = marks && marks.answer[i] ? marks.answer[i] : v;
+      var vText = shown ? String(shown) : '';
+      var vNode = cell.firstChild;
+      if (vNode.textContent !== vText) vNode.textContent = vText;
+      var noteNodes = cell.lastChild.childNodes;
+      for (var d = 1; d <= 9; d++) {
+        var on = !v && !!(notes & (1 << (d - 1)));
+        var mk = marks && !v ? marks.notes[i][d] : null;
+        setClass(noteNodes[d - 1], 'on', on);
+        setClass(noteNodes[d - 1], 'same', on && d === selVal);
+        NOTE_CLASSES.forEach(function (c) { setClass(noteNodes[d - 1], c, mk === c); });
+      }
+    }
+    updateHint(refs, view, hv);
+
+    var playing = status === 'playing';
+    refs.select.value = s.difficulty;
+    refs.pause.disabled = !(playing || status === 'paused');
+    var pauseLabel = status === 'paused' ? '계속하기' : '일시정지';
+    refs.pause.setAttribute('aria-label', pauseLabel);
+    refs.pause.title = pauseLabel;
+    var want = status === 'paused' ? 'play' : 'pause';
+    if (refs.pause.firstChild.getAttribute('data-icon') !== want) refs.pause.replaceChild(icon(want), refs.pause.firstChild);
+    refs.undo.disabled = !(playing && s.history && s.history.length);
+    refs.erase.disabled = !playing;
+    refs.memo.disabled = status === 'completed';
+    refs.memo.setAttribute('aria-pressed', view.memoMode ? 'true' : 'false');
+    setClass(refs.memo, 'on', view.memoMode);
+    refs.restart.disabled = !(playing || status === 'paused' || status === 'completed');
+    var left = Math.max(0, view.hintLimit - (s.hintsUsed || 0));
+    refs.hint.disabled = !playing || left <= 0;
+    var hintLabel = '힌트 (남은 횟수 ' + left + ')';
+    if (refs.hint.getAttribute('aria-label') !== hintLabel) {
+      refs.hint.setAttribute('aria-label', hintLabel);
+      refs.hint.title = hintLabel;
+    }
+    if (refs.hint.lastChild.textContent !== String(left)) refs.hint.lastChild.textContent = String(left);
+    for (d = 1; d <= 9; d++) {
+      var n = refs.nums[d - 1];
+      var rem = hasBoard ? view.remaining[d] : 9;
+      n.disabled = !playing;
+      setClass(n, 'done', rem <= 0);
+      var t = rem > 0 ? String(rem) : '';
+      if (n.lastChild.textContent !== t) n.lastChild.textContent = t;
+    }
+    setClass(refs.pad, 'memo', view.memoMode);
+
+    var mode = status === 'generating' ? 'generating' : status === 'paused' ? 'paused' : '';
+    refs.overlay.dataset.mode = mode;
+    refs.overlay.hidden = !mode;
+    refs.overlayMsg.textContent = mode === 'generating' ? '문제 만드는 중…' : mode === 'paused' ? '일시정지됨' : '';
+    refs.resume.hidden = mode !== 'paused';
+  }
+
+  function setText(node, text) {
+    if (node.textContent !== text) node.textContent = text;
+  }
+
+  function updateHint(refs, view, hv) {
+    setClass(refs.side, 'hint-open', !!hv);
+    if (!hv) return;
+    var total = hintPages(hv.data);
+    var last = hv.page === total - 1;
+    var name, pages, text;
+    if (hv.sample != null) {
+      var smp = X.samples()[hv.sample];
+      name = smp.name; pages = smp.pages; text = smp.text;
+    } else {
+      var step = hv.data.kind === 'wrong' ? hv.data : hv.data.steps[Math.floor(hv.page / 2)];
+      name = X.hintTitle(step);
+      pages = (hv.page + 1) + '/' + total;
+      text = X.hintText(step, hv.data.kind === 'wrong' ? 0 : hv.page % 2);
+    }
+    setText(refs.hintName, name);
+    setText(refs.hintPages, pages);
+    setText(refs.hintText, text);
+    refs.hintPrev.disabled = hv.page === 0;
+    setText(refs.hintNext, !last ? '다음' : hv.data.kind === 'wrong' ? '지우기' : '적용');
+  }
+
+  function setTimer(refs, text) {
+    if (refs.timer.textContent !== text) refs.timer.textContent = text;
+  }
+
+  // 모달: actions = [{ act, label, primary }]. 누른 버튼의 act를 돌려준다. Esc는 escAct.
+  function showModal(refs, message, actions, escAct) {
+    closeModal(refs, escAct);
+    refs.modalMsg.textContent = '';
+    (Array.isArray(message) ? message : [message]).forEach(function (line) {
+      refs.modalMsg.appendChild(el('p', { text: line }));
+    });
+    refs.modalActions.textContent = '';
+    return new Promise(function (resolve) {
+      refs.modalResolve = { resolve: resolve, escAct: escAct };
+      actions.forEach(function (a) {
+        var b = el('button', { type: 'button', className: 'btn' + (a.primary ? ' primary' : ''), 'data-act': a.act, text: a.label });
+        b.addEventListener('click', function () { closeModal(refs, a.act); });
+        refs.modalActions.appendChild(b);
+      });
+      refs.modal.hidden = false;
+      var focus = refs.modalActions.querySelector('.primary') || refs.modalActions.firstChild;
+      if (focus) focus.focus();
+    });
+  }
+
+  function closeModal(refs, act) {
+    if (!refs.modalResolve) return;
+    var r = refs.modalResolve;
+    refs.modalResolve = null;
+    refs.modal.hidden = true;
+    r.resolve(act === undefined ? r.escAct : act);
+  }
+
+  function modalOpen(refs) {
+    return !!refs.modalResolve;
+  }
+
+  function escape(refs) {
+    if (refs.modalResolve) closeModal(refs, refs.modalResolve.escAct);
+  }
+
+  function confirm(refs, message, okLabel) {
+    return showModal(refs, message, [
+      { act: 'cancel', label: '취소' },
+      { act: 'ok', label: okLabel || '확인', primary: true },
+    ], 'cancel').then(function (act) { return act === 'ok'; });
+  }
+
+  function alertComplete(refs, info) {
+    var used = info.hintsUsed ? '힌트 ' + info.hintsUsed + '회 사용' : '힌트 사용 안 함';
+    return showModal(refs, ['완성했습니다!', DIFFICULTY_LABELS[info.difficulty] + ' · ' + info.time, used], [
+      { act: 'close', label: '닫기' },
+      { act: 'new', label: '새 게임', primary: true },
+    ], 'close');
+  }
+
+  function shareFailed(refs) {
+    return showModal(refs, ['공유하지 못했습니다.', '파일을 내려받아 직접 보낼 수 있습니다.'], [
+      { act: 'cancel', label: '닫기' },
+      { act: 'download', label: '내려받기', primary: true },
+    ], 'cancel').then(function (act) { return act === 'download'; });
+  }
+
+  function toast(refs, message, ms) {
+    refs.toast.textContent = message;
+    refs.toast.hidden = false;
+    clearTimeout(refs.toastTimer);
+    refs.toastTimer = setTimeout(function () { refs.toast.hidden = true; }, ms || 5000);
+  }
+
+  var render = {
+    DIFFICULTY_LABELS: DIFFICULTY_LABELS, hintPages: hintPages,
+    mount: mount, update: update, setTimer: setTimer,
+    confirm: confirm, alertComplete: alertComplete, shareFailed: shareFailed,
+    modalOpen: modalOpen, escape: escape, toast: toast,
+  };
+  Sudoku.render = render;
+  if (typeof module !== 'undefined') module.exports = render;
+})();
+;
+(function () {
+  'use strict';
+  var Sudoku = (globalThis.Sudoku = globalThis.Sudoku || {});
+
+  var MOVES = { ArrowUp: -9, ArrowDown: 9, ArrowLeft: -1, ArrowRight: 1 };
+
+  // 포인터·키보드 입력을 handlers 콜백으로 넘긴다. 상태 판단은 app.js가 한다.
+  function bind(refs, h) {
+    refs.board.addEventListener('click', function (e) {
+      var cell = e.target.closest('.cell');
+      if (cell) h.select(Number(cell.dataset.i));
+    });
+    refs.pad.addEventListener('click', function (e) {
+      var b = e.target.closest('.num');
+      if (b && !b.disabled) h.digit(Number(b.dataset.d));
+    });
+    var buttons = {
+      undo: h.undo, erase: h.erase, memo: h.toggleMemo, restart: h.restart, pause: h.pause,
+      resume: h.resume, newGame: h.newGame, theme: h.theme, share: h.share,
+      hint: h.hint, hintClose: h.hintClose, hintPrev: h.hintPrev, hintNext: function () { h.hintNext(false); },
+    };
+    Object.keys(buttons).forEach(function (k) {
+      refs[k].addEventListener('click', function () { buttons[k](); });
+    });
+    refs.select.addEventListener('change', function () {
+      var v = refs.select.value;
+      refs.select.blur();
+      h.difficulty(v);
+    });
+
+    document.addEventListener('keydown', function (e) {
+      if (h.modalOpen()) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          h.escape();
+        }
+        return;
+      }
+      if (e.target && e.target.tagName === 'SELECT') return;
+      // 힌트 창·상단바 버튼에 포커스가 있으면 Enter는 그 버튼의 click에 맡긴다(스펙 5.5).
+      if (e.key === 'Enter' && e.target && e.target.closest && e.target.closest('.hint, .bar')) return;
+      if (h.hintOpen()) {
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          h.hintPrev();
+        } else if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          h.hintNext(true);
+        } else if (e.key === 'Enter') {
+          e.preventDefault();
+          h.hintNext(false);
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          h.hintClose();
+        }
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'z' || e.key === 'Z')) {
+        e.preventDefault();
+        h.undo();
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key >= '1' && e.key <= '9' && e.key.length === 1) {
+        e.preventDefault();
+        h.digit(Number(e.key));
+      } else if (e.key === 'Backspace' || e.key === 'Delete') {
+        e.preventDefault();
+        h.erase();
+      } else if (e.key === 'n' || e.key === 'N' || e.key === 'ㅜ') {
+        e.preventDefault();
+        h.toggleMemo();
+      } else if (e.key === 'h' || e.key === 'H' || e.key === 'ㅗ') {
+        e.preventDefault();
+        h.hint();
+      } else if (MOVES[e.key]) {
+        e.preventDefault();
+        h.move(e.key);
+      }
+    });
+  }
+
+  // 방향키 이동. 선택이 없으면 가운데 칸(40). 가장자리에서는 멈춘다.
+  function move(selected, key) {
+    if (selected < 0) return 40;
+    var r = Math.floor(selected / 9), c = selected % 9;
+    if (key === 'ArrowUp' && r > 0) r--;
+    if (key === 'ArrowDown' && r < 8) r++;
+    if (key === 'ArrowLeft' && c > 0) c--;
+    if (key === 'ArrowRight' && c < 8) c++;
+    return r * 9 + c;
+  }
+
+  var input = { bind: bind, move: move };
+  Sudoku.input = input;
+  if (typeof module !== 'undefined') module.exports = input;
+})();
+;
+(function () {
+  'use strict';
+  var Sudoku = (globalThis.Sudoku = globalThis.Sudoku || {});
+
+  // 원본 sudoku.html을 다시 만든다. Sudoku.skeleton은 스크립트 맨 끝에서 대입되므로 호출 시점에 읽는다.
+  function reconstruct() {
+    var css = document.getElementById('app-style').textContent;
+    var js = document.getElementById('app-script').textContent;
+    return Sudoku.buildHtml(Sudoku.skeleton, css, js);
+  }
+
+  function file() {
+    return new File([reconstruct()], 'sudoku.html', { type: 'text/html' });
+  }
+
+  function download() {
+    var url = URL.createObjectURL(file());
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = 'sudoku.html';
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+  }
+
+  // 공유 버튼 클릭 처리 안에서 동기로 share()까지 부른다(사용자 동작으로 인정받도록).
+  // 파일 공유가 되면 공유 창, 아니면 내려받기. 공유 창이 취소되면 아무것도 하지 않고, 다른 이유로 실패하면 onFail.
+  function share(onFail) {
+    var f = file();
+    var canShare = false;
+    try {
+      canShare = typeof navigator.canShare === 'function' && typeof navigator.share === 'function' &&
+        navigator.canShare({ files: [f] });
+    } catch (e) {
+      canShare = false;
+    }
+    if (!canShare) {
+      download();
+      return;
+    }
+    var p;
+    try {
+      p = navigator.share({ files: [f], title: '스도쿠' });
+    } catch (e) {
+      onFail(e);
+      return;
+    }
+    Promise.resolve(p).catch(function (e) {
+      if (e && e.name === 'AbortError') return;
+      onFail(e);
+    });
+  }
+
+  var api = { reconstruct: reconstruct, share: share, download: download };
+  Sudoku.share = api;
+  if (typeof module !== 'undefined') module.exports = api;
+})();
+;
+(function () {
+  'use strict';
+  var Sudoku = (globalThis.Sudoku = globalThis.Sudoku || {});
+  Sudoku.app = {};
+  if (typeof module !== 'undefined') module.exports = Sudoku.app;
+  if (typeof document === 'undefined' || !document.getElementById('app')) return;
+
+  var S = Sudoku;
+  var St = S.state;
+  var R = S.render;
+
+  // URL 해시에 e2e가 있을 때만 켜지는 테스트용 훅. 예: #e2e&seed=42, #e2e&puzzle=<81글자>, #e2e&hinttext=all
+  function parseHash() {
+    var parts = location.hash.replace(/^#/, '').split('&');
+    var out = { e2e: parts.indexOf('e2e') >= 0, seed: null, puzzle: null, hinttext: false };
+    parts.forEach(function (p) {
+      var m = /^seed=(\d+)$/.exec(p);
+      if (m) out.seed = Number(m[1]);
+      m = /^puzzle=([0-9.]{81})$/.exec(p);
+      if (m) out.puzzle = m[1];
+      if (p === 'hinttext=all') out.hinttext = true;
+    });
+    return out;
+  }
+
+  var hash = parseHash();
+  var e2e = hash.e2e ? (window.__e2e = { statusLog: [], toasts: 0, jobs: [] }) : null;
+  var seeded = e2e && hash.seed !== null ? S.rng.mulberry32(hash.seed) : null;
+  var fixedPuzzle = e2e && hash.puzzle ? hash.puzzle : null;
+  var usePrefetch = !seeded && !fixedPuzzle;
+
+  var refs = R.mount(document.getElementById('app'));
+  var store = S.storage.create(function () { return window.localStorage; }, {
+    onUnavailable: function () {
+      if (e2e) e2e.toasts++;
+      R.toast(refs, '이 환경에서는 진행 상황이 저장되지 않습니다');
+    },
+  });
+  var tm = S.timer.create({});
+  // hint: null | { data: findHint 결과, page, sample: e2e 문구 샘플 번호 | null } (화면 상태, 저장하지 않음)
+  var ui = { state: null, selected: -1, memo: false, hint: null };
+
+  var sched = S.scheduler.create({
+    runJob: function (diff, signal) {
+      if (e2e) e2e.jobs.push(diff);
+      var rand = seeded || S.rng.mulberry32(S.rng.randomSeed());
+      return S.generator.runAsync(S.generator.steps(diff, rand), { signal: signal }).then(function (r) {
+        return { givens: r.givens, solution: r.solution };
+      });
+    },
+    isHidden: function () { return document.visibilityState === 'hidden'; },
+    onBackgroundDone: function (diff, p) { store.savePrefetch(diff, p); },
+  });
+
+  function log(entry) {
+    if (e2e) e2e.statusLog.push(entry);
+  }
+
+  function hasBoard() {
+    return !!(ui.state && ui.state.values);
+  }
+
+  function syncTimer() {
+    if (ui.state && ui.state.status === 'playing' && document.visibilityState !== 'hidden') tm.start();
+    else tm.stop();
+  }
+
+  function save() {
+    if (!ui.state) return;
+    if (hasBoard()) ui.state = St.setElapsed(ui.state, Math.floor(tm.elapsed()));
+    store.saveGame(ui.state);
+  }
+
+  function draw() {
+    var s = ui.state;
+    var board = hasBoard();
+    R.update(refs, {
+      state: s,
+      selected: ui.selected,
+      memoMode: ui.memo,
+      conflicts: board ? St.conflicts(s.values) : null,
+      remaining: board ? St.remaining(s.values) : null,
+      hint: ui.hint,
+      hintLimit: St.HINT_LIMIT,
+    });
+    R.setTimer(refs, S.timer.format(board ? tm.elapsed() : 0));
+  }
+
+  function setState(next) {
+    var prev = ui.state;
+    if (next === prev) return;
+    ui.state = next;
+    if (next.status !== 'playing') ui.hint = null;
+    if (!prev || prev.status !== next.status) log(next.status);
+    if (next.status === 'completed' && prev && prev.status !== 'completed') ui.selected = -1;
+    syncTimer();
+    save();
+    draw();
+    if (next.status === 'completed' && prev && prev.status !== 'completed') {
+      R.alertComplete(refs, { difficulty: ui.state.difficulty, time: S.timer.format(ui.state.elapsedMs), hintsUsed: ui.state.hintsUsed || 0 }).then(function (act) {
+        if (act === 'new') startNewGame(ui.state.difficulty);
+      });
+    }
+  }
+
+  function startNewGame(diff) {
+    ui.selected = -1;
+    ui.hint = null;
+    tm.stop();
+    tm.set(0);
+    setState(St.generatingStub(diff));
+    var p = usePrefetch ? store.takePrefetch(diff) : null;
+    if (p) {
+      sched.cancelAll();
+      finishNewGame(diff, p);
+      return;
+    }
+    sched.requestForeground(diff).then(function (puzzle) {
+      if (ui.state.status === 'generating' && ui.state.difficulty === diff) finishNewGame(diff, puzzle);
+    }, function (err) {
+      if (err && err.name === 'AbortError') return;
+      R.toast(refs, '문제를 만들지 못했습니다. 새 게임을 다시 눌러 주세요.');
+    });
+  }
+
+  function finishNewGame(diff, p) {
+    tm.set(0);
+    setState(St.newGame({ difficulty: diff, givens: p.givens, solution: p.solution }));
+    prefetch(diff);
+  }
+
+  // 저장소를 쓸 수 없으면 미리 만든 문제를 둘 곳이 없으므로 만들지 않는다.
+  function prefetch(diff) {
+    if (usePrefetch && store.available) sched.requestBackground(diff);
+  }
+
+  function needsConfirm() {
+    var s = ui.state;
+    return hasBoard() && s.status !== 'completed' && St.hasProgress(s);
+  }
+
+  function requestNewGame(diff) {
+    if (!needsConfirm()) {
+      startNewGame(diff);
+      return;
+    }
+    R.confirm(refs, '현재 게임을 버리고 새로 시작할까요?', '새로 시작').then(function (ok) {
+      if (ok) startNewGame(diff);
+      else draw();
+    });
+  }
+
+  function playing() {
+    return ui.state && ui.state.status === 'playing';
+  }
+
+  // 판 입력은 playing이고 힌트 창이 닫혀 있을 때만 받는다(스펙 5.5).
+  function editable() {
+    return playing() && !ui.hint;
+  }
+
+  // 스펙 4.1 순서: 이미 열려 있으면 무시 → playing·남은 횟수 → findHint(null이면 차감 없음) → 차감·저장 → 창 열기.
+  function openHint() {
+    if (ui.hint || !playing() || (ui.state.hintsUsed || 0) >= St.HINT_LIMIT) return;
+    var data = S.hint.findHint(ui.state.givens, ui.state.solution, ui.state.values);
+    if (!data) return;
+    setState(St.useHint(ui.state));
+    ui.hint = { data: data, page: 0, sample: null };
+    draw();
+  }
+
+  function closeHint() {
+    if (!ui.hint) return;
+    ui.hint = null;
+    draw();
+  }
+
+  // 마지막 장이 아니면 다음 장. 마지막 장이면 화살표는 무시, 버튼·Enter는 적용(또는 지우기).
+  function hintNext(arrow) {
+    var h = ui.hint;
+    if (!h) return;
+    if (h.page < R.hintPages(h.data) - 1) {
+      h.page++;
+      draw();
+      return;
+    }
+    if (arrow) return;
+    ui.hint = null;
+    if (h.data.kind === 'wrong') {
+      var cleared = St.clearWrong(ui.state, h.data.cells);
+      if (cleared === ui.state) draw();
+      else setState(cleared);
+      return;
+    }
+    var last = h.data.steps[h.data.steps.length - 1];
+    var next = St.applyHint(ui.state, h.data);
+    ui.selected = last.place.cell;
+    if (next === ui.state) draw();
+    else setState(next);
+  }
+
+  function hintPrev() {
+    if (!ui.hint || ui.hint.page === 0) return;
+    ui.hint.page--;
+    draw();
+  }
+
+  if (e2e && hash.hinttext) {
+    e2e.hintSamples = S.hinttext.samples().length;
+    e2e.setHintText = function (i) {
+      if (!ui.hint) return false;
+      ui.hint.sample = i;
+      draw();
+      return true;
+    };
+  }
+
+  S.input.bind(refs, {
+    select: function (i) {
+      if (!editable()) return;
+      ui.selected = i;
+      draw();
+    },
+    digit: function (d) {
+      if (!editable() || ui.selected < 0) return;
+      setState(St.inputDigit(ui.state, ui.selected, d, ui.memo));
+    },
+    erase: function () {
+      if (!editable() || ui.selected < 0) return;
+      setState(St.erase(ui.state, ui.selected));
+    },
+    undo: function () {
+      if (!editable()) return;
+      setState(St.undo(ui.state));
+    },
+    move: function (key) {
+      if (!editable()) return;
+      ui.selected = S.input.move(ui.selected, key);
+      draw();
+    },
+    toggleMemo: function () {
+      if (!ui.state || ui.state.status === 'completed' || ui.hint) return;
+      ui.memo = !ui.memo;
+      draw();
+    },
+    pause: function () {
+      if (!ui.state) return;
+      if (ui.state.status === 'playing') setState(St.pause(ui.state));
+      else if (ui.state.status === 'paused') setState(St.resume(ui.state));
+    },
+    resume: function () {
+      if (ui.state) setState(St.resume(ui.state));
+    },
+    restart: function () {
+      if (!hasBoard() || ui.hint) return;
+      R.confirm(refs, ['처음부터 다시 할까요?', '입력한 숫자와 메모가 모두 지워집니다.'], '다시 하기').then(function (ok) {
+        if (!ok || !hasBoard()) return;
+        ui.selected = -1;
+        tm.set(0);
+        setState(St.restart(ui.state));
+      });
+    },
+    newGame: function () {
+      requestNewGame(ui.state ? ui.state.difficulty : 'easy');
+    },
+    difficulty: function (diff) {
+      requestNewGame(diff);
+    },
+    theme: function () {
+      var next = S.theme.current() === 'dark' ? 'light' : 'dark';
+      S.theme.apply(next);
+      store.saveSettings({ theme: next });
+      log('theme:' + next);
+    },
+    share: function () {
+      S.share.share(function () {
+        R.shareFailed(refs).then(function (ok) {
+          if (ok) S.share.download();
+        });
+      });
+    },
+    hint: openHint,
+    hintClose: closeHint,
+    hintPrev: hintPrev,
+    hintNext: hintNext,
+    hintOpen: function () { return !!ui.hint; },
+    modalOpen: function () { return R.modalOpen(refs); },
+    escape: function () { R.escape(refs); },
+  });
+
+  document.addEventListener('visibilitychange', function () {
+    syncTimer();
+    if (document.visibilityState === 'hidden') save();
+    sched.onVisibilityChange();
+    draw();
+  });
+  window.addEventListener('pagehide', save);
+  setInterval(function () {
+    if (hasBoard()) R.setTimer(refs, S.timer.format(tm.elapsed()));
+  }, 1000);
+  setInterval(function () {
+    if (playing() && tm.isRunning()) save();
+  }, 5000);
+
+  // e2e puzzle 훅: 그 문제로 바로 시작한다. 저장된 게임은 무시하고 미리 만든 문제도 쓰지 않는다.
+  function startFixedPuzzle(str) {
+    var givens = S.grid.parse(str);
+    var g = S.grader.grade(givens);
+    var key = S.generator.keyOfLevel(g.level);
+    if (S.solver.countSolutions(givens) !== 1 || !key) {
+      console.error('puzzle 훅: 해가 하나가 아니거나 판정할 수 없는 문제입니다');
+      return;
+    }
+    tm.set(0);
+    setState(St.newGame({ difficulty: key, givens: givens, solution: g.solution }));
+  }
+
+  var saved = fixedPuzzle ? null : store.loadGame();
+  if (fixedPuzzle) {
+    startFixedPuzzle(fixedPuzzle);
+  } else if (saved && saved.status !== 'generating') {
+    tm.set(saved.elapsedMs);
+    setState(saved);
+    prefetch(saved.difficulty);
+  } else {
+    startNewGame(saved ? saved.difficulty : 'easy');
+  }
+})();
+
+Sudoku.skeleton = "\u003c!DOCTYPE html>\n\u003chtml lang=\"ko\">\n\u003chead>\n\u003cmeta charset=\"utf-8\">\n\u003cmeta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\">\n\u003cmeta name=\"color-scheme\" content=\"light dark\">\n\u003ctitle>스도쿠\u003c/title>\n\u003cstyle id=\"app-style\">/*CSS*/\u003c/style>\n\u003c/head>\n\u003cbody>\n\u003cdiv id=\"app\">\u003c/div>\n\u003cscript id=\"app-script\">/*JS*/\u003c/script>\n\u003c/body>\n\u003c/html>\n";
+</script>
+</body>
+</html>
